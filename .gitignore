@@ -1,0 +1,11 @@
+/target
+/dist
+/release
+/data
+/Ozil.exe
+/Madify.exe
+/google.json
+/Madify-lama.exe
+__pycache__/
+/assets/branding/_proof.*
+/assets/branding/_ui-proof.*
