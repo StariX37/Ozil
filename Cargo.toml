@@ -4,7 +4,7 @@ version = "1.0.1"
 edition = "2021"
 description = "A light web browser for Windows, written in Rust"
 # Personal build of Madriztra's Madify, which is MIT licensed: https://github.com/madriztra/Madify-Source
-repository = "https://github.com/StariX37/Madify-Source-11Dowski"
+repository = "https://github.com/StariX37/Ozil"
 
 # The shipped program is Ozil.exe; without this, cargo would name it after the package.
 autobins = false

@@ -14,7 +14,7 @@
 
 Özil is a native desktop web browser for Windows. The whole browser shell — window frame, tabs, toolbar, menus, dialogs, settings, the start page, and the internal pages — is drawn natively in Rust with the Win32 and GDI+ APIs; web pages are rendered by Microsoft's WebView2 (Chromium) engine. Özil is maintained by **StariX37** and carries the product identity of **11Dowski**. It is a modified continuation of [Madify](https://github.com/madriztra/Madify-Source), originally created by **madriztra**, under the MIT License (see [Acknowledgements](#acknowledgements)).
 
-This is the current version, **Özil 1.0.1**. At the time of publication, no binary release has been published on this repository yet; see [Download and installation](#download-and-installation).
+This is the current version, **Özil 1.0.1**. Published binaries appear on the [releases page](https://github.com/StariX37/Ozil/releases) after the workflow has built a version tag successfully; see [Download and installation](#download-and-installation).
 
 ---
 
@@ -283,23 +283,20 @@ No specific RAM or disk figures are documented; a normal Rust release build and 
 
 ## Download and installation
 
-**No binary release or installer has been published on `StariX37/Ozil` at the time of writing.** The release page is:
-
-- https://github.com/StariX37/Ozil/releases
-
-When a maintainer publishes a release built by the included workflow, the expected assets produced by `build.ps1` are:
+Releases are built by the [`.github/workflows/build.yml`](.github/workflows/build.yml) workflow when a version tag is pushed, and that workflow publishes the release itself (see [Updates](#updates)). Each release carries these assets, named by `build.ps1` from the version in `Cargo.toml`:
 
 | File | What it is |
 | --- | --- |
-| `Ozil_v1.0.1.exe` | The installer and uninstaller (versioned file name) |
+| `Ozil_v<version>.exe` | The installer and uninstaller (name follows the release version, e.g. `Ozil_v1.0.1.exe`) |
 | `Ozil.exe` | The browser executable on its own (can be run directly) |
 | `Ozil-Portable.zip` | Portable folder: `Ozil.exe`, a `data` folder with `README.txt` and `LICENSE.txt`, and the matching source code under `source\` |
+| `SHA256SUMS.txt` | Lowercase SHA-256 of the three files above |
 
-Release asset names are versioned: the built-in updater currently looks for `Ozil_v1.0.1.exe`, so future versions must keep the `Ozil_v<version>.exe` naming and update the code accordingly (see [Updates](#updates)).
+The built-in updater looks for the asset named exactly `Ozil_v<version>.exe` of the newest release, so releasing `1.0.2` only means setting that version in `Cargo.toml` and tagging `v1.0.2` — no code or script change is needed (see [Updates](#updates)).
 
 ### Installer
 
-Run `Ozil_v1.0.1.exe` (the display name is **Install Özil**). The installer:
+Run `Ozil_v<version>.exe` (the display name is **Install Özil**). The installer:
 
 - installs per user into `%LOCALAPPDATA%\Programs\Ozil\Ozil.exe`, copies itself as `Uninstall.exe`, and creates **Özil** shortcuts on the desktop and in the Start menu;
 - registers the `ozil://` URL scheme for the current user, and registers `madify://` only if no other program (such as upstream Madify) already owns it;
@@ -330,12 +327,13 @@ Requirements are listed under [System requirements](#system-requirements). From 
 
 `build.ps1`:
 
-1. sets `RUSTFLAGS` for a static CRT and path remapping (so local folder names do not leak into binaries);
-2. runs `cargo test -p ozil-browser` when `-Test` is given;
-3. builds the browser in release mode (`cargo build --release -p ozil-browser`) and copies `Ozil.exe` to `dist\`;
-4. builds the installer (`cargo build --release -p ozil-setup`) and copies it to `dist\Ozil_v1.0.1.exe` (the installer embeds `dist\Ozil.exe`, so it must be built second);
-5. assembles the portable folder with `Ozil.exe`, `assets\portable.txt` as `data\README.txt`, `LICENSE` as `LICENSE.txt`, and the source files reported by `git ls-files` under `source\`, then zips it as `dist\Ozil-Portable.zip`;
-6. copies `Ozil.exe`, `Ozil_v1.0.1.exe`, and `Ozil-Portable.zip` into `release\` and prints their sizes and SHA-256 hashes.
+1. reads the version from `Cargo.toml` (and checks that `setup\Cargo.toml` carries the same one) to name the installer `Ozil_v<version>.exe`;
+2. sets `RUSTFLAGS` for a static CRT and path remapping (so local folder names do not leak into binaries);
+3. runs `cargo test -p ozil-browser` when `-Test` is given;
+4. builds the browser in release mode (`cargo build --release -p ozil-browser`) and copies `Ozil.exe` to `dist\`;
+5. builds the installer (`cargo build --release -p ozil-setup`) and copies it to `dist\Ozil_v<version>.exe` (the installer embeds `dist\Ozil.exe`, so it must be built second);
+6. assembles the portable folder with `Ozil.exe`, `assets\portable.txt` as `data\README.txt`, `LICENSE` as `LICENSE.txt`, and the source files reported by `git ls-files` under `source\`, then zips it as `dist\Ozil-Portable.zip`;
+7. checks that the three files exist and are not empty, copies them into `release\` and prints their sizes and SHA-256 hashes.
 
 Omit `-Test` to skip the unit tests. To build only the browser:
 
@@ -389,7 +387,7 @@ Google sign-in and Drive sync are disabled unless a `google.json` OAuth client f
 | `setup/` | Installer crate: `src/main.rs` (UI), `src/work.rs` (install/update/uninstall logic, shortcuts, registry, WebView2 check), `assets/bg.jpg`, `build.rs` (resources, manifest) |
 | `build.rs` | Browser resources: icon, PE version metadata, manifest (`com.11dowski.ozil`), optional `google.json` embedding |
 | `build.ps1` | Test + release build script producing `dist\` and `release\` |
-| `.github/workflows/build.yml` | CI: test, build, checksums, build-provenance attestation, artifact upload, draft release on `v*` tags |
+| `.github/workflows/build.yml` | CI: on a `v*` tag, test, build, attest, and publish a GitHub Release with the binaries and `SHA256SUMS.txt`; branch pushes and manual runs only build |
 | `Cargo.toml`, `Cargo.lock` | Workspace manifest and locked dependency versions |
 | `README.md`, `CONTRIBUTING.md`, `LICENSE` | Documentation, contribution guide, MIT licence with original Madify notice |
 | `.github/PULL_REQUEST_TEMPLATE.md` | Pull request checklist |
@@ -455,24 +453,31 @@ The source contains no analytics, telemetry, crash-reporting, or advertising SDK
 
 ## Updates
 
-### Currently implemented mechanism
+### The built-in updater
 
-- **Settings → About → Tell me about new versions** (default on; hidden in packaged builds) controls the check. Private windows never check.
-- Shortly after opening, and then at most every six hours, Özil requests the latest GitHub release for the repository stored in `Cargo.toml`'s `repository` field. In this source that field is currently `https://github.com/StariX37/Madify-Source-11Dowski` (the earlier personal fork). The release lookup uses `https://api.github.com/repos/<owner>/<repo>/releases/latest`; the update is accepted only if the tag is a higher three-part version than the running `1.0.1`, the release has an asset named exactly `Ozil_v1.0.1.exe` (the constant in `src/update.rs`), the asset URL starts with the trusted prefix `<repository>/releases/download/`, and the asset carries a GitHub `digest: sha256:…` value.
-- When such a release exists, a notice card appears inside Özil: **Özil <version> is available**, with an **Update** button. The download happens only after you click it (and is refused while downloads are running). The installer is downloaded to `%TEMP%\Ozil-Update`, its SHA-256 is verified before writing, and then it is launched as `Ozil_v1.0.1.exe --update <current exe>`. The installer waits for the browser to close (up to 20 seconds), replaces the executable, re-registers the `ozil://` protocol, refreshes the uninstaller and version entry, and relaunches Özil; tabs are restored. Failures show "The update failed. Try again later."
-- The unit tests in `src/update_test.rs` assert this old-fork source and trusted prefix.
+- **Settings → About → Tell me about new versions** (default on; hidden in packaged builds) controls the check. Private windows never check, and a check is skipped while an update is already being fetched.
+- Shortly after opening, and then at most every six hours, Özil asks `https://api.github.com/repos/StariX37/Ozil/releases/latest`. Both that address and the trusted download prefix `https://github.com/StariX37/Ozil/releases/download/` come from the `repository` field in `Cargo.toml` at build time (see `source()` in `src/update.rs`).
+- A release is accepted only when **all** of the following hold (`check()` in `src/update.rs`):
+  1. its `tag_name` is a valid version higher than the running one — an equal, older or unreadable tag is ignored;
+  2. it has an asset named exactly `Ozil_v<version>.exe`, where `<version>` is the tag without its leading `v` (tag `v1.0.2` → `Ozil_v1.0.2.exe`); any other name, or none, is rejected;
+  3. that asset carries a GitHub digest of the form `sha256:` followed by 64 hex digits — a missing or malformed digest is rejected;
+  4. its `browser_download_url` starts with the trusted release-download prefix of this repository — foreign hosts are rejected before anything is downloaded.
+- When such a release exists, a notice card appears inside Özil: **Özil <version> is available**, with an **Update** button. Nothing is downloaded until you click it, and the click is refused while media downloads are running.
+- `fetch()` downloads the installer, computes the SHA-256 of the received bytes and compares it with the digest from the release API. Only a matching download is written, and it is written under its version-specific name: `%TEMP%\Ozil-Update\Ozil_v<version>.exe`. A mismatch downloads nothing to disk.
+- The installer is then launched as `Ozil_v<version>.exe --update <current exe>`. It waits for the browser to close (up to 20 seconds), replaces that executable, re-registers the `ozil://` protocol, refreshes `Uninstall.exe` and the version entry, and relaunches Özil with the tabs restored. The profile folder and everything in it are untouched: bookmarks, history, cookies, saved passwords and settings stay where they are. Failures show "The update failed. Try again later."
+- The unit tests in `src/update_test.rs` cover the official endpoint and trusted prefix, version-specific installer naming, version comparison (older, equal, malformed), missing and misnamed assets, missing and malformed digests, foreign download URLs, digest verification and rejection, and the version-specific temporary path. They run against a local stand-in server and need no GitHub access.
 
-### Planned future channel (not yet implemented)
+### How a release gets published
 
-The intended official update source for Özil is:
+- Push a tag named exactly `v<version>`, where `<version>` equals the `version` in `Cargo.toml` (and in `setup\Cargo.toml`).
+- The [`Build` workflow](.github/workflows/build.yml) refuses to go on if the tag and the package version differ. Otherwise it runs `./build.ps1 -Test` on a Windows runner, attests build provenance for `Ozil.exe`, `Ozil_v<version>.exe` and `Ozil-Portable.zip`, uploads them, and — only after every one of those steps succeeded — publishes a **public** GitHub Release containing those three files plus `SHA256SUMS.txt`. Anyone can then confirm which commit an asset came from:
 
-- https://github.com/StariX37/Ozil/releases
+```powershell
+gh attestation verify Ozil_v<version>.exe --repo StariX37/Ozil
+```
 
-**That integration has not been done in this publication task**, and the updater code was intentionally left unchanged. Consequences to be aware of:
-
-- The current updater will not look at `StariX37/Ozil` releases yet. Until a future change updates the repository used for update checks (and the expected installer asset name per version, plus the tests in `src/update_test.rs`), releases published here are not delivered by the in-app updater.
-- No public release has been published from this repository at the time of writing.
-- The included GitHub Actions workflow builds, tests, attests, and uploads artifacts, and on a version tag `v*` creates a **draft** GitHub Release. It never publishes a release automatically; a maintainer must review the draft and publish it. Remaining updater work for a future task: point update lookups at `StariX37/Ozil`, derive the installer asset name from the release/version, confirm the GitHub `digest` is present on published assets, and update the updater tests and documentation.
+- Ordinary pushes to `main` and manually dispatched runs build and upload artifacts but **never** publish a release. A release that already exists for the tag is never overwritten — the workflow stops instead.
+- **Development builds are not releases.** `dist\` and `release\` produced by `.\build.ps1` on your own machine are untracked build output for local testing; what the updater serves users is the set of assets published by the workflow from the tagged commit.
 
 ---
 
@@ -490,7 +495,7 @@ The intended official update source for Özil is:
 - **History** is capped at 5,000 entries. **Unload from memory** discards form input. Sleeping tabs replay page state only after waking, and long-running background work is paused unless the site is on the never-sleep list.
 - **Interface languages** cover six languages; website language preference updates after a restart; DevTools stays English-only.
 - **Legacy identifiers** (`%LOCALAPPDATA%\Madify`, `madify://`, `MADIFY_DATA`, `madify-sync.json`, window classes, mutex names, `pengaturan.json` and other storage file names) are retained for compatibility; `src/scene.rs` and some old wallpaper strings remain in the tree even though those wallpapers are no longer offered.
-- **Updater source** still points at the earlier fork as described under [Updates](#updates); no public release exists yet.
+- **Updater:** Özil checks `StariX37/Ozil` releases, so only builds made from this source onward receive in-app updates; a copy built earlier still looked at the old fork. Because an update must be a higher version, the running version is never offered its own release.
 - **No Store/MSIX packaging** is built from this repository (the old upstream packaging was removed), and **binaries are not code-signed**.
 - **Single instance per data folder:** launching Özil again with the same data folder hands the URL to the existing window instead of opening a second normal window; private windows are separate processes.
 

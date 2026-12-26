@@ -1,4 +1,5 @@
 fn main() {
+    println!("cargo:rerun-if-changed=Cargo.toml");
     println!("cargo:rerun-if-changed=../assets/ozil.ico");
     println!("cargo:rerun-if-changed=../dist/Ozil.exe");
     let mut res = winresource::WindowsResource::new();
@@ -10,7 +11,8 @@ fn main() {
     res.set("FileDescription", "Özil Setup");
     res.set("CompanyName", "11Dowski");
     res.set("LegalCopyright", "Copyright (C) 2026 Madriztra. MIT License. Personal build by 11Dowski.");
-    res.set("OriginalFilename", "Ozil_v1.0.1.exe");
+    // The file that build.ps1 writes carries the version in its name; the record inside the file says the same.
+    res.set("OriginalFilename", &format!("Ozil_v{}.exe", env!("CARGO_PKG_VERSION")));
     // Without this manifest Windows assumes that "setup" needs admin rights; Özil installs per user. The
     // supportedOS list also strengthens the file's identity, so that it is less easily misjudged.
     res.set_manifest(
