@@ -16,7 +16,7 @@ pub enum Msg {
     Failed(String),
 }
 
-const SETUP: &str = "Madify-Setup.exe";
+const SETUP: &str = "Ozil_v1.0.1.exe";
 
 /// (release API address, trusted prefix of download addresses)
 pub fn source() -> Option<(String, String)> {

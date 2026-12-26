@@ -104,26 +104,6 @@ impl Surface {
             Self { dc, bmp, old, w, h }
         }
     }
-    pub fn from_pixels(reference: HDC, px: &[u32], w: i32, h: i32) -> Self {
-        let s = Self::new(reference, w, h);
-        let info = BITMAPINFO {
-            bmiHeader: BITMAPINFOHEADER {
-                biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: w,
-                biHeight: -h,
-                biPlanes: 1,
-                biBitCount: 32,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        if px.len() == (w * h) as usize {
-            unsafe {
-                SetDIBitsToDevice(s.dc, 0, 0, w as u32, h as u32, 0, 0, 0, h as u32, px.as_ptr() as *const _, &info, DIB_RGB_COLORS);
-            }
-        }
-        s
-    }
     /// Show it stretched to another size (used briefly while the window is being resized).
     pub fn stretch_to(&self, dc: HDC, x: i32, y: i32, w: i32, h: i32) {
         unsafe {
@@ -243,6 +223,27 @@ mod tests {
         assert!(f("مرحبا!") && f("(12) مرحبا Madify") && f("שלום"));
         assert!(!f("Madify مرحبا") && !f("https://ar.wikipedia.org/wiki/مصر") && !f("123 !") && !f(""));
     }
+}
+
+/// The Özil mark, pre-rendered at the sizes the interface actually asks for.
+///
+/// A live canvas downscales with plain bilinear, which throws most of the source
+/// away; stretching one big image over an 18 px slot loses the thin flame tips and
+/// the two embers above the O. Picking a tile that is already the right size keeps
+/// every one of them readable.
+const MARK_SIZES: &[(i32, &[u8])] = &[
+    (24, include_bytes!("../assets/branding/ozil-24.png")),
+    (32, include_bytes!("../assets/branding/ozil-32.png")),
+    (48, include_bytes!("../assets/branding/ozil-48.png")),
+    (64, include_bytes!("../assets/branding/ozil-64.png")),
+    (128, include_bytes!("../assets/branding/ozil-128.png")),
+    (256, include_bytes!("../assets/branding/ozil-256.png")),
+];
+
+thread_local! {
+    /// Decoded on first use and kept for the life of the process; GDI+ is never shut down.
+    static MARKS: Vec<(i32, Image)> =
+        MARK_SIZES.iter().filter_map(|(n, raw)| Image::from_bytes(raw).map(|i| (*n, i))).collect();
 }
 
 pub struct Canvas {
@@ -434,36 +435,23 @@ impl Canvas {
         }
     }
 
-    /// The Madify logo: a letter M made of two tongues of flame, drawn as a vector.
+    /// The Özil mark: a flame licking up through the letter O, with two embers above it.
     pub fn logo(&self, x: i32, y: i32, size: i32) {
-        const L: [f32; 38] = [
-            12., 96., 0., 66., 20., 48., 27., 16., 41., 32., 47., 50., 58., 63., 57., 73., 54., 80., 49., 87.,
-            42., 80., 37., 72., 34., 63., 27., 73., 26., 84., 31., 96., 25., 96., 18., 96., 12., 96.,
-        ];
-        const R: [f32; 38] = [
-            49., 87., 42., 60., 66., 38., 61., 3., 86., 22., 104., 60., 88., 96., 82., 96., 75., 96., 69., 96.,
-            74., 84., 74., 73., 68., 62., 63., 72., 57., 80., 49., 87., 49., 87., 49., 87., 49., 87.,
-        ];
-        let x = self.at(&rect(x, y, size, size)).left;
-        let k = size as f32 / 100.0;
-        for (pts, top, bottom, a, b) in [(L, 16.0, 96.0, 0xffff_7a2f, 0xffa3_125e), (R, 3.0, 96.0, 0xffff_d84a, 0xffff_4b2b)] {
-            let p: Vec<PointF> = pts.chunks(2).map(|c| PointF { X: x as f32 + c[0] * k, Y: y as f32 + c[1] * k }).collect();
-            let (p1, p2) = (PointF { X: 0.0, Y: y as f32 + top * k - 1.0 }, PointF { X: 0.0, Y: y as f32 + bottom * k + 1.0 });
-            unsafe {
-                let (mut path, mut brush) = (null_mut(), null_mut());
-                GdipCreatePath(FillModeAlternate, &mut path);
-                GdipAddPathBeziers(path, p.as_ptr(), p.len() as i32);
-                GdipClosePathFigure(path);
-                GdipCreateLineBrush(&p1, &p2, a, b, WrapModeTileFlipXY, &mut brush);
-                GdipFillPath(self.g, brush as _, path);
-                GdipDeleteBrush(brush as _);
-                GdipDeletePath(path);
+        let r = self.at(&rect(x, y, size, size));
+        MARKS.with(|marks| {
+            if let Some((_, img)) = marks.iter().find(|(n, _)| *n >= size).or_else(|| marks.last()) {
+                self.image_at(img, &r);
             }
-        }
+        });
     }
 
     pub fn image(&self, img: &Image, r: &RECT) {
         let r = &self.at(r);
+        self.image_at(img, r);
+    }
+
+    /// Draws `img` into `r`, which has already been through `at`.
+    fn image_at(&self, img: &Image, r: &RECT) {
         unsafe {
             GdipDrawImageRectI(self.g, img.0 as _, r.left, r.top, r.right - r.left, r.bottom - r.top);
         }

@@ -541,7 +541,7 @@ impl App {
         } else if self.ext_busy.is_some() {
             "Mengunduh…"
         } else {
-            "Pasang di Madify"
+            "Pasang di Özil"
         })
     }
 
@@ -581,7 +581,7 @@ impl App {
         }
         let y1 = y0 + s(100);
         if list.is_empty() {
-            let m = if self.private { "Ekstensi tidak berjalan di jendela privat." } else { "Belum ada ekstensi. Buka Chrome Web Store, pilih satu, lalu klik Pasang di Madify." };
+            let m = if self.private { "Ekstensi tidak berjalan di jendela privat." } else { "Belum ada ekstensi. Buka Chrome Web Store, pilih satu, lalu klik Pasang di Özil." };
             self.empty(&c, rect(x, y1, w, s(160)), "\u{EA86}", tr(m));
         }
         for (at, i) in list.into_iter().enumerate() {

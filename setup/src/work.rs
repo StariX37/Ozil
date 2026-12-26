@@ -8,7 +8,7 @@ use windows::Win32::System::LibraryLoader::{FindResourceW, LoadResource, LockRes
 use windows::Win32::System::Registry::*;
 use windows::Win32::UI::Shell::*;
 
-const KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Madify");
+const KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Ozil");
 
 /// Madify.exe, stored as an ordinary resource (see build.rs) so that antivirus programs and curious users can
 /// find and inspect it.
@@ -24,18 +24,25 @@ fn app() -> &'static [u8] {
 }
 
 /// The application is open, so its files cannot be replaced.
-pub const BUSY: &str = "Tutup Madify dulu, lalu coba lagi";
+pub const BUSY: &str = "Tutup Özil dulu, lalu coba lagi";
 
 fn env(name: &str) -> PathBuf {
     std::env::var_os(name).unwrap_or_default().into()
 }
 pub fn home() -> PathBuf {
-    env("LOCALAPPDATA").join("Programs").join("Madify")
+    env("LOCALAPPDATA").join("Programs").join("Ozil")
 }
 pub fn data() -> PathBuf {
+    // Deliberately the Madify folder: Özil is a personal build of the same program and must open the profile the
+    // user already has, not start an empty one next to it.
     env("LOCALAPPDATA").join("Madify")
 }
-fn links() -> [PathBuf; 2] {
+/// The original Madify is installed beside Özil and reads and writes the very same profile folder. Its data is not
+/// Özil's to throw away, so the uninstaller leaves the folder alone as long as that program is on this computer.
+fn other_install() -> bool {
+    env("LOCALAPPDATA").join("Programs").join("Madify").join("Madify.exe").exists()
+}
+fn link_dirs() -> [PathBuf; 2] {
     let desk = unsafe { SHGetKnownFolderPath(&FOLDERID_Desktop, KF_FLAG_DEFAULT, None) }
         .ok()
         .map(|p| unsafe {
@@ -44,7 +51,16 @@ fn links() -> [PathBuf; 2] {
             PathBuf::from(s)
         })
         .unwrap_or_default();
-    [desk.join("Madify.lnk"), env("APPDATA").join("Microsoft\\Windows\\Start Menu\\Programs\\Madify.lnk")]
+    [desk, env("APPDATA").join("Microsoft\\Windows\\Start Menu\\Programs")]
+}
+fn links() -> [PathBuf; 2] {
+    let [desk, menu] = link_dirs();
+    [desk.join("Özil.lnk"), menu.join("Özil.lnk")]
+}
+/// Shortcut names from before the umlaut became part of the visible brand.
+fn old_links() -> [PathBuf; 2] {
+    let [desk, menu] = link_dirs();
+    [desk.join("Ozil.lnk"), menu.join("Ozil.lnk")]
 }
 
 /// WebView2 Runtime is installed for all users or for this user.
@@ -61,7 +77,7 @@ pub fn has_webview() -> bool {
 
 /// An installed Madify: its exe and version. The exe must really exist, not just its registration.
 pub fn installed() -> Option<(PathBuf, String)> {
-    let exe = home().join("Madify.exe");
+    let exe = home().join("Ozil.exe");
     if !exe.exists() {
         return None;
     }
@@ -85,7 +101,7 @@ fn link(at: &Path, exe: &Path) -> Win<()> {
         let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
         l.SetPath(&HSTRING::from(exe))?;
         l.SetWorkingDirectory(&HSTRING::from(exe.parent().unwrap_or(exe)))?;
-        l.SetDescription(w!("Madify Browser"))?;
+        l.SetDescription(w!("Özil Browser"))?;
         l.cast::<IPersistFile>()?.Save(&HSTRING::from(at), true)
     }
 }
@@ -96,6 +112,39 @@ fn set(name: PCWSTR, v: &str) {
 }
 fn set_num(name: PCWSTR, v: u32) {
     let _ = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, KEY, name, REG_DWORD.0, Some(&v as *const u32 as _), 4) };
+}
+fn put_value(key: &str, name: PCWSTR, v: &str) {
+    let v: Vec<u16> = v.encode_utf16().chain([0]).collect();
+    let _ = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, &HSTRING::from(key), name, REG_SZ.0, Some(v.as_ptr() as _), v.len() as u32 * 2) };
+}
+fn read_value(root: HKEY, key: &str) -> Option<String> {
+    let (key, def) = (HSTRING::from(key), HSTRING::from(""));
+    let (mut b, mut n) = ([0u16; 2048], 4096u32);
+    let r = unsafe { RegGetValueW(root, &key, &def, RRF_RT_REG_SZ, None, Some(b.as_mut_ptr() as _), Some(&mut n)) };
+    r.is_ok().then(|| String::from_utf16_lossy(&b[..(n as usize / 2).saturating_sub(1).min(b.len())]))
+}
+fn protocol_entries(scheme: &str, icon: &str, open: &str) {
+    let key = format!("Software\\Classes\\{scheme}");
+    put_value(&key, w!(""), "URL:Özil Protocol");
+    put_value(&key, w!("URL Protocol"), "");
+    put_value(&format!("{key}\\DefaultIcon"), w!(""), icon);
+    put_value(&format!("{key}\\shell\\open\\command"), w!(""), open);
+}
+/// Registers ozil:// for this user, and madify:// only when no other program (such as upstream Madify) owns it.
+fn register_protocol(exe: &Path) {
+    let exe = exe.display().to_string();
+    let icon = format!("\"{exe}\",0");
+    let open = format!("\"{exe}\" \"%1\"");
+    protocol_entries("ozil", &icon, &open);
+    let legacy_cmd = "Software\\Classes\\madify\\shell\\open\\command";
+    let free = match read_value(HKEY_CURRENT_USER, legacy_cmd) {
+        Some(v) => v == open,
+        None => read_value(HKEY_LOCAL_MACHINE, legacy_cmd).is_none(),
+    };
+    if free {
+        protocol_entries("madify", &icon, &open);
+    }
+    let _ = unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
 }
 
 /// Wait until the exe is no longer in use. A file that does not exist counts as free.
@@ -116,7 +165,7 @@ fn free(exe: &Path, wait: Duration) -> bool {
 fn put(exe: &Path) -> Result<(), String> {
     let app = app();
     if app.is_empty() {
-        return Err("Madify.exe".into());
+        return Err("Ozil.exe".into());
     }
     let new = exe.with_extension("new");
     let r = std::fs::write(&new, app).and_then(|_| std::fs::rename(&new, exe));
@@ -128,7 +177,7 @@ fn put(exe: &Path) -> Result<(), String> {
 
 pub fn install(desktop: bool, start: bool, lang: usize, step: impl Fn(f32)) -> Result<PathBuf, String> {
     let dir = home();
-    let exe = dir.join("Madify.exe");
+    let exe = dir.join("Ozil.exe");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     if !free(&exe, Duration::from_millis(1500)) {
         return Err(BUSY.into());
@@ -141,18 +190,21 @@ pub fn install(desktop: bool, start: bool, lang: usize, step: impl Fn(f32)) -> R
     if me != un {
         std::fs::copy(&me, &un).map_err(|e| e.to_string())?;
     }
+    register_protocol(&exe);
     step(0.75);
     let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-    for (at, on) in links().iter().zip([desktop, start]) {
+    let old = old_links();
+    for ((at, old), on) in links().iter().zip(old.iter()).zip([desktop, start]) {
+        let _ = std::fs::remove_file(old);
         if on {
             link(at, &exe).map_err(|e| e.to_string())?;
         }
     }
     step(0.9);
     let q = |p: &Path| format!("\"{}\"", p.display());
-    set(w!("DisplayName"), "Madify");
+    set(w!("DisplayName"), "Özil");
     set(w!("DisplayVersion"), env!("CARGO_PKG_VERSION"));
-    set(w!("Publisher"), "Madify");
+    set(w!("Publisher"), "11Dowski");
     set(w!("DisplayIcon"), &q(&exe));
     set(w!("InstallLocation"), &dir.display().to_string());
     set(w!("UninstallString"), &format!("{} --uninstall", q(&un)));
@@ -171,7 +223,7 @@ pub fn install(desktop: bool, start: bool, lang: usize, step: impl Fn(f32)) -> R
 
 /// Replace the exe that called for the update after it has closed. Shortcuts and data are not touched.
 pub fn update(exe: &Path, step: impl Fn(f32)) -> Result<PathBuf, String> {
-    if !exe.file_name().is_some_and(|n| n.eq_ignore_ascii_case("madify.exe")) || !exe.exists() {
+    if !exe.file_name().is_some_and(|n| n.eq_ignore_ascii_case("ozil.exe")) || !exe.exists() {
         return Err(exe.display().to_string());
     }
     if !free(exe, Duration::from_secs(20)) {
@@ -180,7 +232,8 @@ pub fn update(exe: &Path, step: impl Fn(f32)) -> Result<PathBuf, String> {
     step(0.4);
     put(exe)?;
     step(0.8);
-    if exe == home().join("Madify.exe") {
+    if exe == home().join("Ozil.exe") {
+        register_protocol(exe);
         let _ = std::env::current_exe().and_then(|me| std::fs::copy(me, home().join("Uninstall.exe")));
         set(w!("DisplayVersion"), env!("CARGO_PKG_VERSION"));
     }
@@ -191,7 +244,7 @@ pub fn update(exe: &Path, step: impl Fn(f32)) -> Result<PathBuf, String> {
 /// Only Madify's own files are deleted; the installation folder is removed when it is empty.
 pub fn uninstall(with_data: bool, step: impl Fn(f32)) -> Result<PathBuf, String> {
     let dir = home();
-    let exe = dir.join("Madify.exe");
+    let exe = dir.join("Ozil.exe");
     if !free(&exe, Duration::from_millis(1500)) {
         return Err(BUSY.into());
     }
@@ -214,18 +267,27 @@ pub fn uninstall(with_data: bool, step: impl Fn(f32)) -> Result<PathBuf, String>
     }
     let _ = std::fs::remove_dir(&dir);
     step(0.5);
-    for l in links() {
+    for l in links().into_iter().chain(old_links()) {
         gone(&l)?;
     }
     let _ = unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, KEY) };
-    // The browser registration Madify creates when the user makes it the default.
+    // The browser and protocol registrations Özil creates. Madify keeps its own, untouched.
+    let open = format!("\"{}\" \"%1\"", exe.display());
+    let legacy_ours = read_value(HKEY_CURRENT_USER, "Software\\Classes\\madify\\shell\\open\\command").as_deref() == Some(open.as_str());
     unsafe {
-        let _ = RegDeleteTreeW(HKEY_CURRENT_USER, w!("Software\\Classes\\MadifyHTML"));
-        let _ = RegDeleteTreeW(HKEY_CURRENT_USER, w!("Software\\Clients\\StartMenuInternet\\Madify"));
-        let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, w!("Software\\RegisteredApplications"), w!("Madify"));
+        let _ = RegDeleteTreeW(HKEY_CURRENT_USER, w!("Software\\Classes\\ozil"));
+        let _ = RegDeleteTreeW(HKEY_CURRENT_USER, w!("Software\\Classes\\OzilHTML"));
+        let _ = RegDeleteTreeW(HKEY_CURRENT_USER, w!("Software\\Clients\\StartMenuInternet\\Ozil"));
+        let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, w!("Software\\RegisteredApplications"), w!("Ozil"));
+        if legacy_ours {
+            let _ = RegDeleteTreeW(HKEY_CURRENT_USER, w!("Software\\Classes\\madify"));
+        }
+        let _ = SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None);
     }
     step(0.7);
-    if with_data && data().exists() {
+    // The profile belongs to whichever of the two programs is still on this machine, so it only goes when Özil
+    // was the last one using it.
+    if with_data && !other_install() && data().exists() {
         std::fs::remove_dir_all(data()).map_err(|e| e.to_string())?;
     }
     step(1.0);
@@ -243,7 +305,7 @@ pub fn move_to_temp() -> bool {
 }
 
 /// Name of an uninstaller that was moved or copied out of the installation folder.
-const ASIDE: &str = "madify-uninstall-";
+const ASIDE: &str = "ozil-uninstall-";
 
 /// Delete uninstallers left behind by an earlier run. A running program cannot delete itself, and starting a
 /// hidden command prompt to do it afterwards is what malware does, so the file simply waits in the temporary

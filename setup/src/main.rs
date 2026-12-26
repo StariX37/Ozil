@@ -1,5 +1,5 @@
-//! Madify's installer and uninstaller. One exe that draws its own interface with the built-in Fire theme. The lava
-//! in the background follows the progress: it lights up while installing and goes out while removing.
+//! Özil's installer and uninstaller. One exe that draws its own interface over the embedded sunset-grass
+//! background photograph supplied in `Ozil_backgrounds`.
 #![windows_subsystem = "windows"]
 #![allow(dead_code)]
 
@@ -7,8 +7,6 @@
 mod gfx;
 #[path = "../../src/lang.rs"]
 mod lang;
-#[path = "../../src/scene.rs"]
-mod scene;
 mod work;
 
 use gfx::*;
@@ -34,7 +32,6 @@ const RED: u32 = 0xffe0_2a55;
 const GOLD: u32 = 0xffff_a63a;
 const WHITE: u32 = 0xffffff;
 const SOFT: u32 = 0xd9cfe2;
-const LEVELS: usize = 9;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Hit { Close, Lang(usize), Opt(usize), Go, Cancel, Open }
@@ -45,7 +42,7 @@ enum Mode { Install, Update, Remove }
 #[derive(PartialEq)]
 enum Page { Ready, Working, Done, Failed(String) }
 
-enum Note { Step(f32), End(Result<PathBuf, String>), Sky(usize, Vec<u32>) }
+enum Note { Step(f32), End(Result<PathBuf, String>) }
 
 struct Setup {
     hwnd: HWND,
@@ -134,11 +131,6 @@ impl Setup {
             match n {
                 Note::Step(v) => self.goal = v,
                 Note::End(r) => self.end = Some(r),
-                Note::Sky(i, px) => {
-                    let dc = unsafe { GetDC(Some(self.hwnd)) };
-                    self.sky[i] = Some(Surface::from_pixels(dc, &px, self.s(W), self.s(H)));
-                    unsafe { ReleaseDC(Some(self.hwnd), dc) };
-                }
             }
         }
         if self.page == Page::Working {
@@ -225,7 +217,7 @@ impl Setup {
         self.hits.clear();
         let t = self.born.elapsed().as_secs_f32();
 
-        // background: a mountain with lava as high as the progress
+        // background: the embedded sunset-grass photograph; the warm shade over it still follows the progress
         let heat = match (self.mode, &self.page) {
             (Mode::Remove, Page::Ready | Page::Failed(_)) => 0.7,
             (Mode::Remove, Page::Working) => 0.7 * (1.0 - self.shown),
@@ -234,9 +226,7 @@ impl Setup {
             (_, Page::Working) => 0.15 + 0.85 * self.shown,
             (_, Page::Done) => 1.0,
         };
-        let want = (heat * (LEVELS - 1) as f32).round() as usize;
-        let near = (0..LEVELS).filter(|i| self.sky[*i].is_some()).min_by_key(|i| i.abs_diff(want));
-        if let Some(sf) = near.and_then(|i| self.sky[i].as_ref()) {
+        if let Some(sf) = self.sky[0].as_ref() {
             sf.copy_to(buf.dc, 0, 0);
         }
         c.shade(&all, ((230.0 - 120.0 * ease(t / 0.9)) as u32) << 24 | 0x0c0714);
@@ -286,29 +276,31 @@ impl Setup {
         // text
         let gone = self.mode == Mode::Remove;
         let (title, sub): (&str, String) = match (&self.page, self.mode) {
-            (Page::Ready, Mode::Remove) => (tr("Copot Madify"), tr("Aplikasi dan pintasannya akan dihapus dari komputer ini").into()),
+            (Page::Ready, Mode::Remove) => (tr("Copot Özil"), tr("Aplikasi dan pintasannya akan dihapus dari komputer ini").into()),
             (Page::Ready, _) => match &self.old {
-                None => (tr("Pasang Madify"), tr("Browser ringan yang ditulis dengan Rust").into()),
+                None => (tr("Pasang Özil"), tr("Browser ringan yang ditulis dengan Rust").into()),
                 Some((v, o)) => {
                     let new = env!("CARGO_PKG_VERSION");
                     let v: &str = if v.is_empty() { "?" } else { v };
                     match o {
-                        Less => (tr("Perbarui Madify"), lang::trf("Versi {} terpasang, versi {} siap dipasang", &[&v, &new])),
-                        Equal => (tr("Madify sudah terpasang"), lang::trf("Versi {}, sama dengan installer ini", &[&v])),
-                        Greater => (tr("Madify sudah terpasang"), lang::trf("Versi {} lebih baru dari installer ini ({})", &[&v, &new])),
+                        Less => (tr("Perbarui Özil"), lang::trf("Versi {} terpasang, versi {} siap dipasang", &[&v, &new])),
+                        Equal => (tr("Özil sudah terpasang"), lang::trf("Versi {}, sama dengan installer ini", &[&v])),
+                        Greater => (tr("Özil sudah terpasang"), lang::trf("Versi {} lebih baru dari installer ini ({})", &[&v, &new])),
                     }
                 }
             },
             (Page::Working, Mode::Remove) => (tr("Memadamkan api…"), format!("{:.0}%", self.shown * 100.0)),
-            (Page::Working, Mode::Update) => (tr("Memperbarui Madify…"), format!("{:.0}%", self.shown * 100.0)),
-            (Page::Working, _) if self.old.is_some() => (tr("Memperbarui Madify…"), format!("{:.0}%", self.shown * 100.0)),
+            (Page::Working, Mode::Update) => (tr("Memperbarui Özil…"), format!("{:.0}%", self.shown * 100.0)),
+            (Page::Working, _) if self.old.is_some() => (tr("Memperbarui Özil…"), format!("{:.0}%", self.shown * 100.0)),
             (Page::Working, _) => (tr("Menyalakan api…"), format!("{:.0}%", self.shown * 100.0)),
             (Page::Done, Mode::Remove) => (
-                tr("Madify sudah dicopot"),
-                if self.opts[0] { tr("Terima kasih sudah memakai Madify") } else { tr("Data kamu tetap disimpan di komputer ini") }.into(),
+                tr("Özil sudah dicopot"),
+                // The uninstaller keeps the profile when Madify is still installed beside Özil, so say what happened
+                // rather than what was asked for.
+                if self.opts[0] && !work::data().exists() { tr("Terima kasih sudah memakai Özil") } else { tr("Data kamu tetap disimpan di komputer ini") }.into(),
             ),
             (Page::Done, _) => (
-                tr("Madify siap dipakai"),
+                tr("Özil siap dipakai"),
                 if work::has_webview() { tr("Selamat menjelajah") } else { tr("Perlu WebView2 Runtime dari Microsoft untuk membuka situs") }.into(),
             ),
             (Page::Failed(e), _) => (if gone { tr("Pencopotan gagal") } else { tr("Pemasangan gagal") }, tr(e).into()),
@@ -337,12 +329,12 @@ impl Setup {
                     let newer = matches!(self.old, Some((_, Greater)));
                     let (go, open) = (rect(cx - s(206), s(420), s(200), s(48)), rect(cx + s(6), s(420), s(200), s(48)));
                     if newer {
-                        self.pill(&c, rect(cx - s(110), s(420), s(220), s(48)), tr("Buka Madify"), Hit::Open, true);
+                        self.pill(&c, rect(cx - s(110), s(420), s(220), s(48)), tr("Buka Özil"), Hit::Open, true);
                     } else if less {
                         self.pill(&c, go, tr("Perbarui"), Hit::Go, true);
-                        self.pill(&c, open, tr("Buka Madify"), Hit::Open, false);
+                        self.pill(&c, open, tr("Buka Özil"), Hit::Open, false);
                     } else {
-                        self.pill(&c, go, tr("Buka Madify"), Hit::Open, true);
+                        self.pill(&c, go, tr("Buka Özil"), Hit::Open, true);
                         self.pill(&c, open, tr("Pasang ulang"), Hit::Go, false);
                     }
                 }
@@ -355,7 +347,7 @@ impl Setup {
                     self.pill(&c, rect(cx - s(110), s(440), s(220), s(48)), tr("Pasang sekarang"), Hit::Go, true);
                 }
                 (Page::Done, Mode::Remove) => self.pill(&c, rect(cx - s(100), s(420), s(200), s(48)), tr("Tutup"), Hit::Go, true),
-                (Page::Done, _) => self.pill(&c, rect(cx - s(110), s(420), s(220), s(48)), tr("Buka Madify"), Hit::Go, true),
+                (Page::Done, _) => self.pill(&c, rect(cx - s(110), s(420), s(220), s(48)), tr("Buka Özil"), Hit::Go, true),
                 (Page::Failed(_), _) => self.pill(&c, rect(cx - s(100), s(420), s(200), s(48)), tr("Coba lagi"), Hit::Go, true),
                 _ => {}
             }
@@ -385,7 +377,7 @@ impl Setup {
             c.text("\u{E8BB}", &r, &self.icon, WHITE, CENTER);
             self.hits.push((r, Hit::Close));
         }
-        c.text(concat!("Madify ", env!("CARGO_PKG_VERSION")), &rect(0, h - s(34), w, s(24)), &self.ui, 0x9a8fa8, CENTER);
+        c.text(concat!("Özil ", env!("CARGO_PKG_VERSION")), &rect(0, h - s(34), w, s(24)), &self.ui, 0x9a8fa8, CENTER);
         drop(c);
         buf.copy_to(dc, 0, 0);
     }
@@ -500,7 +492,7 @@ fn main() {
         return;
     }
     let target = has("--update").and_then(|i| args.get(i + 1)).map(PathBuf::from);
-    // The uninstaller and updates use the language chosen in Madify.
+    // The uninstaller and updates use the language chosen in Özil, which lives in the shared profile folder.
     let lang = [target.as_ref().and_then(|t| Some(t.parent()?.join("data"))), Some(work::data())]
         .into_iter()
         .flatten()
@@ -512,7 +504,7 @@ fn main() {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         startup();
         let inst: HINSTANCE = GetModuleHandleW(None).unwrap_or_default().into();
-        let class = w!("MadifySetup");
+        let class = w!("OzilSetup");
         RegisterClassW(&WNDCLASSW {
             hInstance: inst,
             hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
@@ -525,7 +517,7 @@ fn main() {
         let dpi = GetDpiForSystem() as i32;
         let (w, h) = (W * dpi / 96, H * dpi / 96);
         let (sw, sh) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
-        let title = HSTRING::from(tr(if mode == Mode::Remove { "Copot Madify" } else { "Pasang Madify" }));
+        let title = HSTRING::from(tr(if mode == Mode::Remove { "Copot Özil" } else { "Pasang Özil" }));
         let Ok(hwnd) = CreateWindowExW(
             WS_EX_APPWINDOW, class, &title, WS_POPUP | WS_MINIMIZEBOX | WS_SYSMENU,
             (sw - w) / 2, (sh - h) / 2, w, h, None, None, Some(inst), None,
@@ -533,19 +525,19 @@ fn main() {
         let round = DWMWCP_ROUND;
         let _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &round as *const _ as *const _, 4);
         let (tx, rx) = channel();
-        // The background is painted on another thread, starting with the first one shown.
-        let sky = tx.clone();
-        let first = if mode == Mode::Remove { 6 } else { 1 };
-        std::thread::spawn(move || {
-            let mut order: Vec<usize> = (0..LEVELS).collect();
-            order.sort_by_key(|i| i.abs_diff(first));
-            for i in order {
-                let px = scene::render(0, i as f32 / (LEVELS - 1) as f32, 3, w as usize, h as usize);
-                if sky.send(Note::Sky(i, px)).is_err() {
-                    return;
-                }
+        // The background is the supplied sunset-grass photograph, embedded as JPEG because GDI+ has no WebP
+        // codec; it is decoded once here, scaled to the window, and never referenced from disk at runtime.
+        let sky = {
+            let dc = GetDC(Some(hwnd));
+            let mut v: Vec<Option<Surface>> = vec![None];
+            if let Some(img) = Image::from_bytes(include_bytes!("../assets/bg.jpg")) {
+                let sf = Surface::new(dc, w, h);
+                Canvas::hq(sf.dc).cover(&img, w, h);
+                v[0] = Some(sf);
             }
-        });
+            ReleaseDC(Some(hwnd), dc);
+            v
+        };
         let found = if mode == Mode::Install { work::installed() } else { None };
         let old = found.as_ref().map(|(_, v)| (v.clone(), work::order(v).cmp(&work::order(env!("CARGO_PKG_VERSION")))));
         let exe = found.map(|f| f.0);
@@ -556,7 +548,7 @@ fn main() {
             hwnd, dpi, mode, page: Page::Ready, target, lang,
             opts: [shortcuts; 2],
             born: Instant::now(), since: Instant::now(), goal: 0.0, shown: 0.0, end: None, exe, old, rx, tx,
-            sky: (0..LEVELS).map(|_| None).collect(), hits: vec![], hover: None, glow: 0.0,
+            sky, hits: vec![], hover: None, glow: 0.0,
             big: f(32, 300, false), head: f(18, 400, false), bold: f(14, 400, false), ui: f(13, 400, false), icon: f(11, 400, true),
         }));
         if mode == Mode::Update {

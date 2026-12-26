@@ -1,9 +1,17 @@
 [package]
-name = "madify"
-version = "1.2.2"
+name = "ozil-browser"
+version = "1.0.1"
 edition = "2021"
 description = "A light web browser for Windows, written in Rust"
-repository = "https://github.com/madriztra/Madify"
+# Personal build of Madriztra's Madify, which is MIT licensed: https://github.com/madriztra/Madify-Source
+repository = "https://github.com/StariX37/Madify-Source-11Dowski"
+
+# The shipped program is Ozil.exe; without this, cargo would name it after the package.
+autobins = false
+
+[[bin]]
+name = "Ozil"
+path = "src/main.rs"
 
 [workspace]
 members = ["setup"]

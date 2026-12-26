@@ -1,7 +1,10 @@
 name: Build
 
-# Builds Madify in public from this repository and attests the result, so that anyone can check which commit a
-# download was built from:  gh attestation verify Madify-Setup.exe --repo madriztra/Madify-Source
+# Builds Özil in public from this repository and attests the result, so that anyone can check which commit a
+# download was built from:  gh attestation verify Ozil_v1.0.1.exe --repo StariX37/Ozil
+#
+# Version tags (v*) build the browser, the installer and the portable zip, attest them, upload them as
+# artifacts, and attach them to a DRAFT GitHub Release for manual review. Nothing is published automatically.
 
 on:
   push:
@@ -10,12 +13,14 @@ on:
 
 permissions:
   contents: read
-  id-token: write
-  attestations: write
 
 jobs:
   build:
     runs-on: windows-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v4
 
@@ -34,12 +39,37 @@ jobs:
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: |
-            dist/Madify-Setup.exe
-            dist/Madify-Portable.zip
-            dist/Madify.exe
+            dist/Ozil.exe
+            dist/Ozil_v1.0.1.exe
+            dist/Ozil-Portable.zip
 
       - uses: actions/upload-artifact@v4
         with:
-          name: madify
+          name: ozil
           path: dist/*
           if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ozil
+          path: dist
+
+      - name: Write checksums
+        shell: pwsh
+        run: |
+          Get-ChildItem dist -File | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name } | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+
+      - name: Create draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          gh release create $tag dist/Ozil.exe dist/Ozil_v1.0.1.exe dist/Ozil-Portable.zip dist/SHA256SUMS.txt --draft --title "Özil $tag" --generate-notes

@@ -3,16 +3,17 @@ fn main() {
     println!("cargo:rerun-if-changed=google.json");
     let out = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("google.json");
     std::fs::write(out, std::fs::read("google.json").unwrap_or_default()).unwrap();
-    println!("cargo:rerun-if-changed=assets/madify.ico");
+    println!("cargo:rerun-if-changed=assets/ozil.ico");
     let mut res = winresource::WindowsResource::new();
-    res.set_icon("assets/madify.ico");
+    res.set_icon("assets/ozil.ico");
     // Complete PE metadata: antivirus programs misjudge a file with a clear identity (company name, copyright,
-    // version) less often than one without.
-    res.set("ProductName", "Madify");
-    res.set("FileDescription", "Madify Browser");
-    res.set("CompanyName", "Madriztra");
-    res.set("LegalCopyright", "Copyright (C) 2026 Madriztra. MIT License.");
-    res.set("OriginalFilename", "Madify.exe");
+    // version) less often than one without. The upstream copyright stays on the record: this is a personal build
+    // of Madriztra's MIT-licensed project, not a new work with a new licence.
+    res.set("ProductName", "Özil");
+    res.set("FileDescription", "Özil Browser");
+    res.set("CompanyName", "11Dowski");
+    res.set("LegalCopyright", "Copyright (C) 2026 Madriztra. MIT License. Personal build by 11Dowski.");
+    res.set("OriginalFilename", "Ozil.exe");
     // Application manifest: asInvoker (no admin prompt) plus the list of supported Windows versions. dpiAware is
     // not set here; DPI is still handled in code (main.rs) so that scaling behavior does not change.
     res.set_manifest(MANIFEST);
@@ -21,7 +22,7 @@ fn main() {
 
 const MANIFEST: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity type="win32" name="Madriztra.Madify" version="1.2.2.0" processorArchitecture="*"/>
+  <assemblyIdentity type="win32" name="com.11dowski.ozil" version="1.0.1.0" processorArchitecture="*"/>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges>
     <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
   </requestedPrivileges></security></trustInfo>

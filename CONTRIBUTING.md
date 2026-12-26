@@ -1,10 +1,10 @@
-# Contributing to Madify
+# Contributing to Özil
 
-Thanks for wanting to help. Bug fixes, features, translations, and documentation are all welcome. Madify is licensed under the [MIT license](LICENSE). Contributors also agree to the [Contributor License Agreement](CLA.md) (CLA).
+Thanks for wanting to help. Bug fixes, features, translations, and documentation are all welcome. Özil is licensed under the [MIT license](LICENSE), and contributions are accepted under the same license. There is no contributor licence agreement (CLA).
 
 ## Before you start
 
-For anything larger than a small fix, open an [issue](https://github.com/madriztra/Madify/issues) first so we can agree on the approach before you spend time on it.
+For anything larger than a small fix, open an [issue](https://github.com/StariX37/Ozil/issues) first so we can agree on the approach before you spend time on it. For a security problem, do not open a public issue; see [Security](#security) below.
 
 ## Making a change
 
@@ -13,10 +13,12 @@ For anything larger than a small fix, open an [issue](https://github.com/madrizt
    ```powershell
    .\build.ps1 -Test
    ```
-   The tests must pass. See the [README](README.md#build) for build details and the project layout.
+   The tests must pass. See the [README](README.md#building-from-source) for build details, requirements, and the project layout.
 3. Keep the change focused, and match the style of the surrounding code.
-4. Open a pull request that says what changed and why.
-5. In your first pull request, agree to the [CLA](CLA.md) with this comment: `I have read the Madify CLA, version 1.0, and I agree to it.` You keep the copyright to your work.
+4. If you add code, text, images, or translations that are not your own, name their source and license in the pull request, and keep existing copyright and license notices intact.
+5. Open a pull request using the [pull request template](.github/PULL_REQUEST_TEMPLATE.md) that says what changed and why.
+
+Özil is a modified continuation of [Madify](https://github.com/madriztra/Madify-Source); the [Acknowledgements](README.md#acknowledgements) section of the README and the original copyright notice in [LICENSE](LICENSE) must stay intact in every copy and distribution.
 
 ## Translations
 
@@ -24,4 +26,4 @@ Interface text lives in `assets/lang.txt`, one line per string as `id|en|es|zh|a
 
 ## Security
 
-Please do not open a public issue for a security problem. Use [private vulnerability reporting](https://github.com/madriztra/Madify/security/advisories/new) instead.
+Please do not open a public issue for a security problem. Report it privately to the maintainer through GitHub's private vulnerability reporting on this repository (the **Security** tab) if it is available, or contact the maintainer privately.

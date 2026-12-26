@@ -11,7 +11,7 @@ mod inspeksi;
 mod lang;
 mod media;
 mod passwords;
-mod scene;
+mod wall;
 mod shell;
 mod store;
 mod translate;
@@ -65,7 +65,9 @@ fn main() {
             fatal(&format!("Folder data tidak bisa dibuat:\n{}\n\n{e}", dir.display()));
             return;
         }
-        // One normal window per data folder, so that histories do not overwrite each other.
+        // One normal window per data folder, so that histories do not overwrite each other. The name keeps the
+        // Madify prefix on purpose: Özil reads the same profile as Madify, and two programs must not write one
+        // bookmark file and one history at the same time.
         let mut h = DefaultHasher::new();
         dir.hash(&mut h);
         let tag = HSTRING::from(format!("Madify-{:016x}", h.finish()));
@@ -77,13 +79,13 @@ fn main() {
             }
         }
         if let Err(e) = run(dir, private, url, &tag) {
-            fatal(&format!("Madify gagal dibuka.\n\n{e}"));
+            fatal(&format!("Özil gagal dibuka.\n\n{e}"));
         }
     }
 }
 
 fn fatal(t: &str) {
-    unsafe { MessageBoxW(None, &HSTRING::from(t), w!("Madify"), MB_OK | MB_ICONERROR) };
+    unsafe { MessageBoxW(None, &HSTRING::from(t), w!("Özil"), MB_OK | MB_ICONERROR) };
 }
 
 /// Hand the address over to the window that is already open.
@@ -169,7 +171,7 @@ unsafe fn run(dir: PathBuf, private: bool, url: Option<String>, tag: &HSTRING) -
 
     let dpi = GetDpiForSystem() as i32;
     let hwnd = CreateWindowExW(
-        WINDOW_EX_STYLE(0), CLASS, w!("Madify"), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
+        WINDOW_EX_STYLE(0), CLASS, w!("Özil"), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT, 1200 * dpi / 96, 780 * dpi / 96, None, None, Some(inst), None,
     )?;
     MAIN.set(hwnd);
@@ -418,7 +420,6 @@ unsafe fn hit_test(hwnd: HWND, lp: LPARAM) -> u32 {
 unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
         WM_DRAIN => drain(),
-        app::WM_SCENE => dispatch(Ev::SceneReady),
         app::WM_LOGIN => dispatch(Ev::LoginDone),
         app::WM_EXT => dispatch(Ev::ExtMsg),
         app::WM_TRANSLATE => dispatch(Ev::TrMsg),

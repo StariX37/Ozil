@@ -10,8 +10,8 @@ fn banding_versi() {
 #[test]
 fn sumber_rilis() {
     let (api, trusted) = source().unwrap();
-    assert_eq!(api, "https://api.github.com/repos/madriztra/Madify/releases/latest");
-    assert_eq!(trusted, "https://github.com/madriztra/Madify/releases/download/");
+    assert_eq!(api, "https://api.github.com/repos/StariX37/Madify-Source-11Dowski/releases/latest");
+    assert_eq!(trusted, "https://github.com/StariX37/Madify-Source-11Dowski/releases/download/");
 }
 
 /// A fake server replaces GitHub: a matching digest is accepted, a wrong digest or foreign address is rejected.
@@ -21,7 +21,7 @@ fn unduh_dan_cocokkan_sidik() {
     let base = format!("http://{}/", srv.local_addr().unwrap());
     let good: String = sha256(b"ISI INSTALLER").iter().map(|b| format!("{b:02X}")).collect();
     let json = |sha: &str, host: &str| {
-        format!(r#"{{"tag_name":"v9.1.0","assets":[{{"name":"Madify-Setup.exe","browser_download_url":"{host}setup","digest":"sha256:{sha}"}}]}}"#)
+        format!(r#"{{"tag_name":"v9.1.0","assets":[{{"name":"Ozil_v1.0.1.exe","browser_download_url":"{host}setup","digest":"sha256:{sha}"}}]}}"#)
     };
     let pages = [json(&good, &base), json(&"0".repeat(64), &base), json(&good, "http://lain.test/")];
     std::thread::spawn(move || {

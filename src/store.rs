@@ -31,7 +31,7 @@ pub struct Settings {
     pub accent: usize,
     /// 0 = follow Windows, 1 = dark, 2 = light.
     pub mode: u8,
-    /// The Crater wallpaper follows memory use and the time of day.
+    /// Kept so that saved settings stay readable; the Crater wallpaper it belonged to was retired.
     pub live_wall: bool,
     /// MB; above this, other tabs are put to sleep at once. 0 = no limit.
     pub mem_limit: u64,
@@ -330,7 +330,7 @@ pub fn one_line(t: &str) -> String {
 pub fn resolve(input: &str, engine: usize) -> String {
     let text = input.trim();
     let lower = text.to_ascii_lowercase();
-    if ["http://", "https://", "file:///", "madify://", "view-source:", "chrome-extension://"].iter().any(|p| lower.starts_with(p))
+    if ["http://", "https://", "file:///", "ozil://", "madify://", "view-source:", "chrome-extension://"].iter().any(|p| lower.starts_with(p))
         || lower == "about:blank"
     {
         return text.to_string();
@@ -622,6 +622,8 @@ mod tests {
         assert_eq!(resolve("192.168.1.1", 0), "http://192.168.1.1");
         assert_eq!(resolve("tokopedia.com/cari?q=a", 0), "https://tokopedia.com/cari?q=a");
         assert_eq!(resolve("C:\\a b\\x.html", 0), "file:///C:/a%20b/x.html");
+        assert_eq!(resolve("ozil://settings", 0), "ozil://settings");
+        assert_eq!(resolve("madify://settings", 0), "madify://settings");
         assert_eq!(dotcom(" Madify ").as_deref(), Some("https://www.madify.com"));
         assert!(dotcom("dua kata").is_none() && dotcom("situs.id").is_none() && dotcom("").is_none());
         assert_eq!(search("situs.com & b", 0), "https://www.google.com/search?q=situs.com+%26+b");
@@ -666,5 +668,17 @@ mod tests {
         assert!(load::<Settings>(&d, "a.json").is_none());
         assert!(d.join("a.json.rusak").exists());
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn batas_memori_tersimpan() {
+        let mut s = Settings::default();
+        assert_eq!(s.mem_limit, 800); // the default is untouched by the new choices
+        s.mem_limit = 2560;
+        let j = serde_json::to_string(&s).unwrap();
+        assert_eq!(serde_json::from_str::<Settings>(&j).unwrap().mem_limit, 2560);
+        // A file written by an older build still reads back unchanged.
+        assert_eq!(serde_json::from_str::<Settings>(r#"{"mem_limit":1500}"#).unwrap().mem_limit, 1500);
+        assert_eq!(serde_json::from_str::<Settings>("{}").unwrap().mem_limit, 800);
     }
 }

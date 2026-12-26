@@ -9,7 +9,7 @@ use crate::google::Account;
 use crate::icon;
 use crate::lang::{self, tr, trf};
 use crate::update;
-use crate::scene;
+use crate::wall;
 use crate::store::{self, *};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
@@ -56,8 +56,6 @@ thread_local! {
 }
 
 pub const WM_DRAIN: u32 = WM_APP + 1;
-/// Sent by the painting thread when the wallpaper is finished.
-pub const WM_SCENE: u32 = WM_APP + 2;
 /// Sent by the Google sign-in thread when it is finished.
 pub const WM_LOGIN: u32 = WM_APP + 3;
 /// Sent by the update thread when it has news.
@@ -72,7 +70,6 @@ pub const WM_TRANSLATE: u32 = WM_APP + 7;
 pub const WM_MEDIA: u32 = WM_APP + 8;
 /// Tab, the playlist that was read, and what it holds.
 type MediaReply = (u64, String, Vec<crate::media::MediaItem>);
-type Painted = (String, i32, i32, Vec<u32>);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Cmd {
@@ -174,7 +171,6 @@ pub enum Ev {
     Focus,
     Save,
     Tick,
-    SceneReady,
     MouseDown(i32, i32, u8),
     MouseUp(i32, i32),
     MouseMove(i32, i32, bool),
@@ -343,26 +339,31 @@ enum Page { Web, Home, History, Bookmarks, Settings, Memory, Downloads, Extensio
 
 impl Page {
     const INTERNAL: [(Page, &'static str, &'static str); 7] = [
-        (Page::Home, "madify://home", "Tab baru"),
-        (Page::History, "madify://history", "Riwayat"),
-        (Page::Bookmarks, "madify://bookmarks", "Bookmark"),
-        (Page::Settings, "madify://settings", "Pengaturan"),
-        (Page::Memory, "madify://memory", "Pemakaian memori"),
-        (Page::Downloads, "madify://downloads", "Unduhan"),
-        (Page::Extensions, "madify://extensions", "Ekstensi"),
+        (Page::Home, "ozil://home", "Tab baru"),
+        (Page::History, "ozil://history", "Riwayat"),
+        (Page::Bookmarks, "ozil://bookmarks", "Bookmark"),
+        (Page::Settings, "ozil://settings", "Pengaturan"),
+        (Page::Memory, "ozil://memory", "Pemakaian memori"),
+        (Page::Downloads, "ozil://downloads", "Unduhan"),
+        (Page::Extensions, "ozil://extensions", "Ekstensi"),
     ];
+    fn is_internal(u: &str) -> bool {
+        let b = u.trim_start().as_bytes();
+        [b"ozil://".as_slice(), b"madify://".as_slice()].iter().any(|s| b.get(..s.len()).is_some_and(|p| p.eq_ignore_ascii_case(s)))
+    }
     fn from_url(u: &str) -> Page {
-        let u = u.trim_end_matches('/').to_ascii_lowercase();
+        let u = u.trim().trim_end_matches('/').to_ascii_lowercase();
+        let path = ["ozil://", "madify://"].iter().find_map(|s| u.strip_prefix(s)).unwrap_or("");
         // Old names from pre-release versions, so that saved tabs still open.
-        let u = match u.as_str() {
-            "madify://riwayat" => "madify://history",
-            "madify://bookmark" => "madify://bookmarks",
-            "madify://pengaturan" => "madify://settings",
-            "madify://memori" => "madify://memory",
-            "madify://unduhan" => "madify://downloads",
-            u => u,
+        let path = match path {
+            "riwayat" => "history",
+            "bookmark" => "bookmarks",
+            "pengaturan" => "settings",
+            "memori" => "memory",
+            "unduhan" => "downloads",
+            path => path,
         };
-        Self::INTERNAL.iter().find(|p| p.1 == u).map_or(Page::Home, |p| p.0)
+        Self::INTERNAL.iter().find(|p| p.1.strip_prefix("ozil://") == Some(path)).map_or(Page::Home, |p| p.0)
     }
     fn info(self) -> Option<&'static (Page, &'static str, &'static str)> {
         Self::INTERNAL.iter().find(|p| p.0 == self)
@@ -425,7 +426,6 @@ impl Tab {
     }
     fn address(&self) -> &str {
         match self.page.info() {
-            Some((Page::Home, ..)) => "",
             Some(p) => p.1,
             None if self.url == "about:blank" => "",
             None if !self.blank.is_empty() && self.url.starts_with(&self.blank) => "",
@@ -540,7 +540,6 @@ pub struct App {
     user_full: bool,
     windowed: Option<(isize, WINDOWPLACEMENT)>,
     wall: Option<(String, Surface)>,
-    painting: Option<std::sync::mpsc::Receiver<Painted>>,
     mem: Vec<(String, u64)>,
     minute: u16,
     content: RECT,
@@ -570,7 +569,6 @@ pub struct App {
     /// Memory before dousing, MB saved (once measured), and start time.
     doused: Option<(u64, Option<u64>, Instant)>,
     /// Lava level of the Living Crater, 0 to 4.
-    lava: i32,
     /// The bar is shown temporarily in full screen because the cursor touched the top edge.
     peek: bool,
     timers: (bool, bool),
@@ -781,7 +779,6 @@ impl App {
             user_full: false,
             windowed: None,
             wall: None,
-            painting: None,
             mem: vec![],
             minute: 99,
             content: RECT::default(),
@@ -804,7 +801,6 @@ impl App {
             thumbs: vec![],
             own_thumb: None,
             doused: None,
-            lava: 0,
             peek: false,
             timers: (false, false),
             dls: vec![],
@@ -865,7 +861,7 @@ impl App {
         }
         if self.tabs.is_empty() {
             let own = self.ext_newtab().filter(|_| self.set.welcomed);
-            self.add_tab(own.as_deref().unwrap_or("madify://home"), "");
+            self.add_tab(own.as_deref().unwrap_or("ozil://home"), "");
         }
         self.activate(self.active);
         if !self.private && !self.set.welcomed {
@@ -1089,7 +1085,7 @@ impl App {
     // ---- tabs ----
 
     fn add_tab(&mut self, url: &str, title: &str) -> usize {
-        let internal = url.starts_with("madify://");
+        let internal = Page::is_internal(url);
         let id = self.next_id;
         self.next_id += 1;
         let blank = self.ext_newtab().filter(|u| u == url).unwrap_or_default();
@@ -1221,7 +1217,7 @@ impl App {
         if let Err(e) = self.start_env() {
             self.env_failed(&e);
         } else if !self.private && (self.grab != self.want_grab() || self.engine_differs()) {
-            self.modals.push(Modal::Msg(tr("Setelan mesin web belum berlaku karena jendela privat masih terbuka. Tutup jendela privat, lalu buka ulang Madify.").into()));
+            self.modals.push(Modal::Msg(tr("Setelan mesin web belum berlaku karena jendela privat masih terbuka. Tutup jendela privat, lalu buka ulang Özil.").into()));
         }
     }
 
@@ -1277,7 +1273,7 @@ impl App {
             return;
         }
         self.fetching = true;
-        let dir = std::env::temp_dir().join("Madify-Update");
+        let dir = std::env::temp_dir().join("Ozil-Update");
         self.update_job(move || {
             Some(match update::fetch(&n, &dir) {
                 Ok(f) => update::Msg::Ready(f),
@@ -1360,7 +1356,7 @@ impl App {
         self.typed = false;
         self.hide_suggest();
         self.scroll = 0;
-        if url.to_ascii_lowercase().starts_with("madify://") {
+        if Page::is_internal(url) {
             self.cur().page = Page::from_url(url);
             self.entered_page();
         } else {
@@ -1386,7 +1382,7 @@ impl App {
     }
 
     fn open_page(&mut self, p: Page) {
-        let url = p.info().map_or("madify://home", |x| x.1);
+        let url = p.info().map_or("ozil://home", |x| x.1);
         if let Some(i) = self.tabs.iter().position(|t| t.page == p) {
             self.activate(i);
         } else if self.cur().page == Page::Home && self.cur().view.is_none() && self.cur().burn.is_none() {
@@ -1468,7 +1464,7 @@ impl App {
         let ok = store::save(dir, name, v);
         if !ok && !*warned {
             *warned = true;
-            modals.push(Modal::Msg(tr("Data Madify gagal disimpan. Periksa ruang kosong di disk.").into()));
+            modals.push(Modal::Msg(tr("Data Özil gagal disimpan. Periksa ruang kosong di disk.").into()));
         }
         ok
     }
@@ -2012,13 +2008,6 @@ impl App {
                 paint = self.tick();
             }
             Ev::Update => self.update_msg(),
-            Ev::SceneReady => {
-                if let Some((key, w, h, px)) = self.painting.take().and_then(|r| r.try_recv().ok()) {
-                    let dc = unsafe { GetDC(Some(self.hwnd)) };
-                    self.wall = Some((key, Surface::from_pixels(dc, &px, w, h)));
-                    unsafe { ReleaseDC(Some(self.hwnd), dc) };
-                }
-            }
             Ev::MouseDown(x, y, b) => self.mouse_down(x, y, b),
             Ev::MouseUp(x, y) => self.mouse_up(x, y),
             Ev::MouseMove(x, y, left) => paint = self.mouse_move(x, y, left),
@@ -2498,14 +2487,14 @@ impl App {
         match c {
             Cmd::NewTab => {
                 let own = self.ext_newtab();
-                let i = self.add_tab(own.as_deref().unwrap_or("madify://home"), "");
+                let i = self.add_tab(own.as_deref().unwrap_or("ozil://home"), "");
                 self.activate(i);
                 if own.is_some() {
                     self.focus_url();
                 }
             }
             Cmd::Burn => {
-                let i = self.add_tab("madify://home", "");
+                let i = self.add_tab("ozil://home", "");
                 self.tabs[i].burn = Some(self.fuse());
                 self.activate(i);
             }
@@ -2572,7 +2561,7 @@ impl App {
                 match &t.view {
                     Some(_) if t.media_wait > 0 => {}
                     Some(_) if t.page == Page::Web && crate::media::refused(&t.url) => {
-                        self.modals.push(Modal::Msg(tr("YouTube tidak mengizinkan unduhan, jadi Madify tidak menyediakannya di sini.").into()));
+                        self.modals.push(Modal::Msg(tr("YouTube tidak mengizinkan unduhan, jadi Özil tidak menyediakannya di sini.").into()));
                     }
                     Some(v) if t.page == Page::Web && t.url.starts_with("http") => {
                         t.media_wait = 1;
@@ -2684,11 +2673,6 @@ impl App {
             self.mem = engine::memory_report(self.env.as_ref());
             changed |= before != self.mem_total();
         }
-        // The lava only changes on a clear shift, so that the wallpaper is not repainted back and forth.
-        let level = self.heat() * 4.0;
-        if (level - self.lava as f32).abs() > 0.65 {
-            self.lava = level.round() as i32;
-        }
         let total = self.mem_total();
         if let Some((before, saved, at)) = &mut self.doused {
             if saved.is_none() && at.elapsed() > Duration::from_millis(2500) {
@@ -2751,7 +2735,7 @@ impl App {
     fn burn_out(&mut self) -> bool {
         while let Some(i) = self.tabs.iter().position(|t| t.downloads == 0 && t.burn.is_some_and(|b| b <= Instant::now())) {
             if self.tabs.len() == 1 {
-                self.add_tab("madify://home", "");
+                self.add_tab("ozil://home", "");
             }
             self.close(i, true);
         }
@@ -2902,7 +2886,7 @@ impl App {
             self.set_edit(&now.1);
             self.shown_url = now;
         }
-        let title = format!("{} - Madify{}", self.tabs[active].label(), if self.private { " (Privat)" } else { "" });
+        let title = format!("{} - Özil{}", self.tabs[active].label(), if self.private { " (Privat)" } else { "" });
         unsafe {
             let mut buf = [0u16; 512];
             let n = GetWindowTextW(self.hwnd, &mut buf) as usize;
@@ -3413,7 +3397,7 @@ fn run_modal(m: Modal) {
             }
         }
         Modal::Msg(t) => unsafe {
-            MessageBoxW(Some(MAIN.get()), &HSTRING::from(t), w!("Madify"), MB_OK | MB_ICONINFORMATION);
+            MessageBoxW(Some(MAIN.get()), &HSTRING::from(t), w!("Özil"), MB_OK | MB_ICONINFORMATION);
         },
         Modal::Private => {
             let r = std::env::current_exe().and_then(|e| {
@@ -3457,9 +3441,21 @@ mod tests {
 
     #[test]
     fn halaman_internal() {
-        assert!(Page::from_url("madify://HISTORY/") == Page::History);
+        for (p, url, _) in Page::INTERNAL {
+            assert!(url.starts_with("ozil://"));
+            assert!(Page::from_url(url) == p);
+            assert!(Page::from_url(&url.replace("ozil://", "madify://")) == p);
+            assert!(Page::from_url(&url.to_ascii_uppercase()) == p);
+        }
+        assert!(Page::from_url("ozil://HISTORY/") == Page::History);
+        assert!(Page::from_url("ozil://pengaturan") == Page::Settings);
         assert!(Page::from_url("madify://pengaturan") == Page::Settings);
+        assert!(Page::from_url("madify://riwayat") == Page::History);
+        assert!(Page::from_url("ozil://ngawur") == Page::Home);
         assert!(Page::from_url("madify://ngawur") == Page::Home);
+        assert!(Page::is_internal("ozil://settings"));
+        assert!(Page::is_internal("MADIFY://settings"));
+        assert!(!Page::is_internal("https://ozil.example/"));
         assert_eq!(cr(0x112233).0, 0x332211);
     }
 }

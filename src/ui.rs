@@ -13,20 +13,18 @@ pub(super) const MARK_NAME: u8 = 251;
 /// This much of a folder shows in its menu; the rest is on the Bookmarks page.
 const FOLDER_SHOW: usize = 14;
 
-/// Themes: name, both ends of the gradient, and the color that tints bars, cards, and background.
-pub const THEMES: [(&str, u32, u32, u32); 12] = [
-    ("Api", 0xe02a55, 0xffa63a, 0x7a55b0),
-    ("Ungu", 0x7b3cff, 0xff6ac8, 0x7b3cff),
-    ("Laut", 0x2468ff, 0x2ee6d0, 0x2468d0),
-    ("Hutan", 0x12996a, 0xb6e34a, 0x1a9a62),
-    ("Emas", 0xb4631a, 0xffdc80, 0xb88020),
-    ("Mawar", 0xff2f74, 0xffa9a0, 0xe03a78),
-    ("Es", 0x1c8fd6, 0x9be8ff, 0x4aa8d8),
-    ("Neon", 0xff2bd6, 0x22e0ff, 0x9a2be8),
-    ("Senja", 0xf0562a, 0x9a4dff, 0xc84a60),
-    ("Matcha", 0x5a8f3c, 0xd9e8a0, 0x7a9a4a),
-    ("Kopi", 0x7a4a2c, 0xe0b083, 0x9a5f38),
-    ("Grafit", 0x5a6472, 0xb9c2cf, 0x78828f),
+/// Built-in accent presets: name, both ends of the gradient, and the color that tints bars, cards, and background.
+/// Obsidian (index 0) is the default for fresh profiles; saved out-of-range indices are clamped to it at every
+/// read site, which migrates selections from the retired twelve-preset palette.
+pub const THEMES: [(&str, u32, u32, u32); 8] = [
+    ("Obsidian", 0xc2571a, 0xd99a4e, 0x6e6a66),
+    ("Midnight", 0x2f6ae0, 0x6fa8ff, 0x33507e),
+    ("Emerald", 0x1fae6c, 0x8fd8b0, 0x2c664d),
+    ("Phantom", 0x8a5cd6, 0xc3a5e8, 0x6a4a80),
+    ("Cinder", 0xb06a38, 0xd49a6a, 0x7a5540),
+    ("Ivory", 0x5a7ba6, 0x8fa8c4, 0x8a8478),
+    ("Arctic", 0x4aa8d8, 0x8fd4e8, 0x7e8a94),
+    ("Inferno", 0xdc2a3c, 0xe86a72, 0x7a4a4e),
 ];
 
 /// Encrypted DNS servers (DoH): name, description, address. The first is the system default, the last a custom
@@ -44,13 +42,13 @@ pub const DNS: [(&str, &str, &str); 8] = [
 
 const SECTIONS: [(&str, &str, &str); 9] = [
     ("Tampilan", "Wallpaper, warna, dan tema", "\u{E790}"),
-    ("Khas Madify", "Fitur yang lahir di Madify", "\u{ECAD}"),
+    ("Khas Özil", "Fitur yang lahir di Özil", "\u{ECAD}"),
     ("Performa", "Memori dan tab yang tidur", "\u{EC4A}"),
     ("Privasi", "Iklan, pelacak, dan jejak", "\u{EA18}"),
     ("Umum", "Bahasa, pencarian, dan penyimpanan", "\u{E713}"),
     ("Pintasan", "Semua tombol cepat", "\u{E765}"),
-    ("Akun", "Profil kamu di Madify", "\u{E77B}"),
-    ("DNS", "Server alamat yang dipakai Madify", "\u{E774}"),
+    ("Akun", "Profil kamu di Özil", "\u{E77B}"),
+    ("DNS", "Server alamat yang dipakai Özil", "\u{E774}"),
     ("Tentang", "Versi dan mesin", "\u{E946}"),
 ];
 
@@ -104,7 +102,9 @@ const SCALE: u8 = 13;
 const SCALES: [u32; 5] = [90, 100, 110, 125, 150];
 const SLEEPS: [u64; 4] = [15, 30, 60, 300];
 const DISCARDS: [u64; 4] = [0, 5, 15, 30];
-const LIMITS: [u64; 4] = [0, 500, 800, 1500];
+/// Memory upper bounds in MB, 0 = no limit; `LIMIT_LABELS` holds the matching labels, in the same order.
+const LIMITS: [u64; 6] = [0, 500, 800, 1500, 2048, 2560];
+const LIMIT_LABELS: [&str; 6] = ["Mati", "500 MB", "800 MB", "1.5 GB", "2 GB", "2.5 GB"];
 const BURNS: [u64; 4] = [5, 10, 30, 60];
 
 #[derive(Clone, Copy, PartialEq)]
@@ -605,8 +605,8 @@ impl App {
             let b = rect(close.left - s(8) - bw, r.top + s(9), bw, s(36));
             self.pill(&c, b, "\u{E896}", label, Hit::Upgrade, !self.fetching);
             let l = r.left + s(62);
-            c.text(&trf("Madify {} sudah tersedia", &[&v]), &RECT { left: l, top: r.top + s(8), right: b.left - s(10), bottom: r.top + s(29) }, &self.fonts.bold, k.text, LEFT);
-            let sub = tr("Madify dibuka ulang setelah diperbarui, tab kamu tetap ada");
+            c.text(&trf("Özil {} sudah tersedia", &[&v]), &RECT { left: l, top: r.top + s(8), right: b.left - s(10), bottom: r.top + s(29) }, &self.fonts.bold, k.text, LEFT);
+            let sub = tr("Özil dibuka ulang setelah diperbarui, tab kamu tetap ada");
             c.text(sub, &RECT { left: l, top: r.top + s(28), right: b.left - s(10), bottom: r.top + s(47) }, &self.fonts.small, k.dim, LEFT);
         }
 
@@ -999,46 +999,34 @@ impl App {
 
     // ---- start page ----
 
-    /// Wallpaper key; the Living Crater changes with the memory use and the time of day.
+    /// Wallpaper key of the current selection.
     fn wall_key(&self) -> String {
-        if self.set.wallpaper == "tema:0" && self.set.live_wall {
-            let hour = unsafe { GetLocalTime() }.wHour;
-            return format!("tema:0|{}|{}", self.lava, scene::phase(hour));
-        }
         self.set.wallpaper.clone()
     }
 
-    /// Prepare the wallpaper bitmap. Built-in themes are painted on another thread so that the interface does not
-    /// stutter.
+    /// Prepare the wallpaper bitmap. Built-in wallpapers are decoded from the copies embedded in the
+    /// executable; a missing or broken image falls back to the first wallpaper.
     pub(super) fn prepare_wall(&mut self, dc: HDC, w: i32, h: i32) {
         let key = self.wall_key();
         if self.wall.as_ref().is_some_and(|(k, s)| *k == key && s.w == w && s.h == h) {
             return;
         }
-        if let Some(i) = key.strip_prefix("file:").and_then(|n| Image::from_file(&self.dir.join(n))) {
+        let built = |i: usize| Image::from_bytes(wall::WALLS[i.min(wall::WALLS.len() - 1)].full);
+        let img = match key.strip_prefix("file:") {
+            Some(n) => Image::from_file(&self.dir.join(n)).or_else(|| built(0)),
+            None => key
+                .strip_prefix("tema:")
+                .and_then(|t| t.parse::<usize>().ok())
+                .filter(|i| *i < wall::WALLS.len())
+                .map_or_else(|| built(0), built),
+        };
+        if let Some(i) = img {
             let sf = Surface::new(dc, w, h);
             let c = Canvas::hq(sf.dc);
             c.cover(&i, w, h);
             c.round(&rect(-9, -9, w + 18, h + 18), 1, 0x4d000000); // darken it so that text stays readable
             drop(c);
             self.wall = Some((key, sf));
-        } else if self.painting.is_none() {
-            let mut p = key.strip_prefix("tema:").unwrap_or("0").split('|').map(|n| n.parse::<usize>().unwrap_or(0));
-            let (n, heat, phase) = (p.next().unwrap_or(0), p.next().unwrap_or(2), p.next().unwrap_or(3));
-            if self.wall.is_none() {
-                // A version at one eighth of the size, ready in an instant, so that the screen is never empty.
-                let (sw, sh) = ((w / 8).max(1), (h / 8).max(1));
-                let px = scene::render(n, heat as f32 / 4.0, phase, sw as usize, sh as usize);
-                self.wall = Some(("kecil".into(), Surface::from_pixels(dc, &px, sw, sh)));
-            }
-            let (tx, rx) = std::sync::mpsc::channel();
-            self.painting = Some(rx);
-            let hwnd = self.hwnd.0 as isize;
-            std::thread::spawn(move || {
-                let px = scene::render(n, heat as f32 / 4.0, phase, w as usize, h as usize);
-                let _ = tx.send((key, w, h, px));
-                let _ = unsafe { PostMessageW(Some(HWND(hwnd as _)), WM_SCENE, WPARAM(0), LPARAM(0)) };
-            });
         }
     }
 
@@ -1209,7 +1197,7 @@ impl App {
                 let cols = if w >= s(560) { 3 } else { 2 };
                 let tw = (w - s(36) - (cols - 1) * s(14)) / cols;
                 let th = tw * 9 / 16;
-                let count = scene::NAMES.len() as i32 + 1;
+                let count = wall::WALLS.len() as i32 + 1;
                 let rows = (count + cols - 1) / cols;
                 let card = rect(x, y, w, s(50) + rows * (th + s(38)));
                 self.card(&c, &card, 0.0);
@@ -1233,7 +1221,7 @@ impl App {
 
                 self.mode_row(&c, row(y));
                 y += rh;
-                self.toggle_row(&c, row(y), "Gelapkan situs", "Situs tanpa mode gelap ikut gelap selama Madify memakai warna gelap", 15);
+                self.toggle_row(&c, row(y), "Gelapkan situs", "Situs tanpa mode gelap ikut gelap selama Özil memakai warna gelap", 15);
                 y += rh;
                 let sel = SCALES.iter().position(|v| *v == self.set.scale).unwrap_or(1);
                 self.pick_row(&c, row(y), "Ukuran tampilan", "Tab, toolbar, dan menu. Halaman web tidak ikut", &["90%", "100%", "110%", "125%", "150%"], sel, SCALE);
@@ -1262,8 +1250,6 @@ impl App {
                 }
             }
             1 => {
-                self.toggle_row(&c, row(y), "Kawah Hidup", "Lava di wallpaper Kawah membesar saat memori naik, langitnya ikut jam", 3);
-                y += rh;
                 let labels = ["5 menit", "10 menit", "30 menit", "1 jam"];
                 let l = self.probe(&c, right, &labels);
                 self.row_card(&c, row(y), "Tab Bara: waktu hangus", "Tab privat yang menutup dirinya sendiri", l, 0.0);
@@ -1287,12 +1273,11 @@ impl App {
                 let asleep = self.tabs.iter().filter(|t| t.view.as_ref().is_some_and(|v| v.suspended)).count();
                 let unloaded = self.tabs.iter().filter(|t| t.page == Page::Web && t.view.is_none()).count();
                 let own = self.mem.first().map_or(0.0, |m| m.1 as f64 / 1048576.0);
-                c.text(&trf("Aplikasi Madify {} MB, sisanya mesin web", &[&format!("{own:.1}")]), &rect(x + s(140), y + s(64), w - s(320), s(22)), &self.fonts.ui, k.dim, LEFT);
+                c.text(&trf("Aplikasi Özil {} MB, sisanya mesin web", &[&format!("{own:.1}")]), &rect(x + s(140), y + s(64), w - s(320), s(22)), &self.fonts.ui, k.dim, LEFT);
                 c.text(&trf("{} tab tidur  ·  {} tab belum dimuat", &[&asleep, &unloaded]), &rect(x + s(140), y + s(86), w - s(320), s(22)), &self.fonts.ui, k.dim, LEFT);
                 self.pill(&c, rect(right - s(132), y + s(48), s(132), s(38)), "\u{E950}", "Rincian", Hit::Set(BUTTON, 2), false);
                 y = card.bottom + gap;
-                self.limit_row(&c, row(y));
-                y += rh;
+                y += rh + self.limit_row(&c, row(y), rh);
                 let labels = ["15 dtk", "30 dtk", "1 mnt", "5 mnt"];
                 let l = self.probe(&c, right, &labels);
                 self.row_card(&c, row(y), "Tidurkan tab", "Kecuali yang bersuara atau mengunduh", l, 0.0);
@@ -1324,27 +1309,27 @@ impl App {
             }
             3 => {
                 let n = engine::BLOCK_COUNT.get();
-                self.toggle_row(&c, row(y), "Blokir iklan dan pelacak", &trf("{} permintaan diblokir sejak Madify dibuka", &[&n]), 0);
+                self.toggle_row(&c, row(y), "Blokir iklan dan pelacak", &trf("{} permintaan diblokir sejak Özil dibuka", &[&n]), 0);
                 y += rh;
                 self.toggle_row(&c, row(y), "Tahan video otomatis", "Video dan suara menunggu sampai kamu mengeklik halamannya", 12);
                 y += rh;
                 self.button_row(&c, row(y), "Riwayat", &trf("{} halaman tersimpan di komputer ini", &[&self.history.len()]), "Hapus riwayat", 0, false);
                 y += rh;
-                self.button_row(&c, row(y), "Cookie, cache, dan data situs", "Kamu akan keluar dari semua akun di Madify", "Hapus data", 1, false);
+                self.button_row(&c, row(y), "Cookie, cache, dan data situs", "Kamu akan keluar dari semua akun di Özil", "Hapus data", 1, false);
                 y += rh;
             }
             4 => {
-                self.pick_row(&c, row(y), "Bahasa", "Bahasa halaman web ikut berubah setelah Madify dibuka ulang", &lang::LANGS.map(|l| l.0), self.set.lang, LANG);
+                self.pick_row(&c, row(y), "Bahasa", "Bahasa halaman web ikut berubah setelah Özil dibuka ulang", &lang::LANGS.map(|l| l.0), self.set.lang, LANG);
                 y += rh;
                 self.pick_row(&c, row(y), "Mesin pencari", "Dipakai saat ketikan bukan alamat", &ENGINES.map(|e| e.0), self.set.engine, ENGINE);
                 y += rh;
-                self.toggle_row(&c, row(y), "Pulihkan tab saat Madify dibuka", "Halaman baru dimuat ketika tabnya diklik", 2);
+                self.toggle_row(&c, row(y), "Pulihkan tab saat Özil dibuka", "Halaman baru dimuat ketika tabnya diklik", 2);
                 y += rh;
                 if crate::store::package().is_none() {
                     if self.is_default {
-                        self.row_card(&c, row(y), "Browser default", "Tautan dari aplikasi lain dibuka di Madify", right, 0.0);
+                        self.row_card(&c, row(y), "Browser default", "Tautan dari aplikasi lain dibuka di Özil", right, 0.0);
                     } else {
-                        self.button_row(&c, row(y), "Browser default", "Buka pengaturan Windows, lalu pilih Madify", "Jadikan default", 8, false);
+                        self.button_row(&c, row(y), "Browser default", "Buka pengaturan Windows, lalu pilih Özil", "Jadikan default", 8, false);
                     }
                     y += rh;
                 }
@@ -1408,17 +1393,28 @@ impl App {
             }
             7 => y = self.paint_dns(&c, x, y, w),
             _ => {
-                let card = rect(x, y, w, s(250));
+                // Identity card: the mark above the name, the facts about this build below it.
+                let card = rect(x, y, w, s(320));
                 self.card(&c, &card, 0.0);
                 let cx = x + w / 2;
-                c.logo(cx - s(46), y + s(24), s(92));
-                c.text("Madify", &rect(x, y + s(126), w, s(40)), &self.fonts.head, k.text, CENTER);
-                c.text(&trf("Versi {}", &[&env!("CARGO_PKG_VERSION")]), &rect(x, y + s(166), w, s(24)), &self.fonts.bold, ac, CENTER);
-                let e = trf("Aplikasi ditulis dengan Rust  ·  Mesin web: WebView2 {}", &[&engine::version()]);
-                c.text(&e, &rect(x + s(16), y + s(196), w - s(32), s(24)), &self.fonts.ui, k.dim, CENTER);
+                let med = rect(cx - s(52), y + s(18), s(104), s(104));
+                c.round2(&med, s(32), 0x22 << 24 | ga & 0xffffff, 0x22 << 24 | gb & 0xffffff);
+                c.ring(&med, s(32), s(1), 0x3a << 24 | ga & 0xffffff, 0x3a << 24 | gb & 0xffffff);
+                c.logo(cx - s(36), y + s(34), s(72));
+                c.text("Özil", &rect(x + s(12), y + s(132), w - s(24), s(38)), &self.fonts.big, k.text, CENTER);
+                let vers = trf("Versi {}", &[&env!("CARGO_PKG_VERSION")]);
+                let vw = (c.text_width(&vers, &self.fonts.semi) + s(30)).min(w - s(24));
+                let vp = rect(cx - vw / 2, y + s(178), vw, s(27));
+                c.round(&vp, s(13), 0x2e << 24 | ac);
+                c.text(&vers, &vp, &self.fonts.semi, ac, CENTER);
+                c.fill(&rect(x + s(24), y + s(220), w - s(48), s(1)), op(lerp(k.field, k.text, 0.13)));
+                let mesin = trf("Mesin web: WebView2 {}", &[&engine::version()]);
+                c.text(&mesin, &rect(x + s(16), y + s(232), w - s(32), s(20)), &self.fonts.bold, k.text, CENTER);
+                c.text(tr("Aplikasi ditulis dengan Rust."), &rect(x + s(16), y + s(256), w - s(32), s(20)), &self.fonts.ui, k.dim, CENTER);
+                c.text(tr("Pembuat: 11Dowski."), &rect(x + s(16), y + s(280), w - s(32), s(20)), &self.fonts.ui, k.dim, CENTER);
                 y = card.bottom + gap;
                 if crate::store::package().is_none() {
-                    self.toggle_row(&c, row(y), "Beri tahu versi baru", "Madify menanyakan rilis terbaru ke GitHub", 4);
+                    self.toggle_row(&c, row(y), "Beri tahu versi baru", "Özil menanyakan rilis terbaru ke GitHub", 4);
                     y += rh;
                 }
                 self.button_row(&c, row(y), "Putar ulang sambutan", "Animasi pembuka dan pilihan awal", "Putar", 6, false);
@@ -1434,7 +1430,7 @@ impl App {
         self.card(&c, &nav, 0.0);
         c.logo(nav.left + s(15), nav.top + s(16), s(34));
         if wide {
-            c.text("Madify", &rect(nav.left + s(60), nav.top + s(14), nw - s(70), s(38)), &self.fonts.title, k.text, LEFT);
+            c.text("Özil", &rect(nav.left + s(60), nav.top + s(14), nw - s(70), s(38)), &self.fonts.title, k.text, LEFT);
         }
         // In short windows the spacing tightens so that every menu entry stays visible.
         let step = ((nav.bottom - nav.top - s(76)) / SECTIONS.len() as i32).clamp(s(20), s(46));
@@ -1487,12 +1483,23 @@ impl App {
         c.text(text, &rect(r.left + s(16), r.top + s(94), r.right - r.left - s(32), s(32)), &self.fonts.bold, self.col().dim, CENTER);
     }
 
-    /// Thumbnails of every theme, rebuilt when their size changes.
+    /// Thumbnails of every wallpaper, rebuilt when their size changes.
     pub(super) fn make_thumbs(&mut self, dc: HDC, w: i32, h: i32) {
         if self.thumbs.first().is_none_or(|t| t.w != w || t.h != h) {
-            self.thumbs = (0..scene::NAMES.len())
-                .map(|i| Surface::from_pixels(dc, &scene::render(i, 0.5, 3, w as usize, h as usize), w, h))
+            let v: Vec<Surface> = wall::WALLS
+                .iter()
+                .filter_map(|wl| Image::from_bytes(wl.thumb))
+                .map(|i| {
+                    let sf = Surface::new(dc, w, h);
+                    let c = Canvas::hq(sf.dc);
+                    c.cover(&i, w, h);
+                    drop(c);
+                    sf
+                })
                 .collect();
+            if v.len() == wall::WALLS.len() {
+                self.thumbs = v;
+            }
         }
     }
 
@@ -1504,7 +1511,7 @@ impl App {
         let (ga, gb) = self.grad();
         let ac = self.ac();
         let hit = Hit::Set(WALL, i as u8);
-        let last = i == scene::NAMES.len();
+        let last = i == wall::WALLS.len();
         let own = self.set.wallpaper.starts_with("file:");
         let on = if last { own } else { self.set.wallpaper == format!("tema:{i}") };
         let g = self.glow(hit);
@@ -1528,7 +1535,7 @@ impl App {
             let a = ((g * 255.0) as u32) << 24;
             c.ring(&inset(&r, -s(2)), s(16), s(2), a | ga & 0xffffff, a | gb & 0xffffff);
         }
-        let name = if last { "Gambar sendiri" } else { scene::NAMES[i] };
+        let name = if last { "Gambar sendiri" } else { wall::WALLS[i].name };
         c.text(tr(name), &rect(r.left + s(4), r.bottom + s(5), r.right - r.left - s(8), s(24)), &self.fonts.semi, if on { k.text } else { lerp(k.dim, k.text, g) }, LEFT);
         self.hits.push((RECT { bottom: r.bottom + s(28), ..r }, hit));
     }
@@ -1670,7 +1677,7 @@ impl App {
         if self.env.is_some() && engine::dns_active() != self.dns_url() {
             self.button_row(c, r, "Terapkan sekarang", "Semua halaman yang terbuka akan dimuat ulang", "Terapkan", 7, true);
         } else {
-            let safe = if self.set.dns == 0 { "DNS Windows kamu tidak diubah" } else { "Terenkripsi, dan hanya berlaku di Madify" };
+            let safe = if self.set.dns == 0 { "DNS Windows kamu tidak diubah" } else { "Terenkripsi, dan hanya berlaku di Özil" };
             let t = if self.set.dns == 0 { "DNS bawaan sistem dipakai" } else { "DNS pilihanmu dipakai" };
             self.row_card(c, r, t, safe, r.right - s(18), 0.0);
         }
@@ -1708,9 +1715,21 @@ impl App {
         self.pick_row(c, r, "Mode warna", "Otomatis mengikuti Windows. AMOLED memakai hitam pekat", &["Otomatis", "Gelap", "Terang", "AMOLED"], sel, MODE);
     }
 
-    pub(super) fn limit_row(&mut self, c: &Canvas, r: RECT) {
+    /// Returns the extra height used when the six choices need a row of their own.
+    pub(super) fn limit_row(&mut self, c: &Canvas, r: RECT, rh: i32) -> i32 {
         let sel = LIMITS.iter().position(|v| *v == self.set.mem_limit).unwrap_or(2);
-        self.pick_row(c, r, "Batas memori", "Lewat batas, tab lain langsung ditidurkan", &["Mati", "500 MB", "800 MB", "1.5 GB"], sel, LIMIT);
+        let right = r.right - self.s(18);
+        if self.probe(c, right, &LIMIT_LABELS) >= r.left + self.s(150) {
+            self.pick_row(c, r, "Batas memori", "Lewat batas, tab lain langsung ditidurkan", &LIMIT_LABELS, sel, LIMIT);
+            0
+        } else {
+            // A narrow window leaves no room beside the text, so the choices get a row of their own.
+            self.row_card(c, r, "Batas memori", "Lewat batas, tab lain langsung ditidurkan", right, 0.0);
+            let r2 = RECT { top: r.bottom, bottom: r.bottom + rh, ..r };
+            self.row_card(c, r2, "", "", right, 0.0);
+            self.segments(c, right, (r2.top + r2.bottom) / 2, &LIMIT_LABELS, sel, LIMIT);
+            rh
+        }
     }
 
     /// A row with a segmented choice on the right.
@@ -1759,7 +1778,7 @@ impl App {
     pub(super) fn set_option(&mut self, key: u8, v: u8) {
         let i = v as usize;
         match key {
-            WALL if i < scene::NAMES.len() => self.handle(Ev::Wallpaper(format!("tema:{i}"))),
+            WALL if i < wall::WALLS.len() => self.handle(Ev::Wallpaper(format!("tema:{i}"))),
             WALL => self.modals.push(Modal::PickImage),
             ACCENT => {
                 self.set.accent = i.min(THEMES.len() - 1);
@@ -1780,7 +1799,7 @@ impl App {
             }
             SLEEP => self.set.sleep_secs = SLEEPS[i.min(3)],
             DISCARD => self.set.discard_min = DISCARDS[i.min(3)],
-            LIMIT => self.set.mem_limit = LIMITS[i.min(3)],
+            LIMIT => self.set.mem_limit = LIMITS[i.min(LIMITS.len() - 1)],
             BURN => self.set.burn_min = BURNS[i.min(3)],
             LANG => {
                 self.set.lang = i.min(lang::LANGS.len() - 1);
@@ -2173,12 +2192,12 @@ impl App {
                 }
                 Modal::WallMenu => {
                     let cur = self.set.wallpaper.clone();
-                    let mut v: Vec<Item> = scene::NAMES
+                    let mut v: Vec<Item> = wall::WALLS
                         .iter()
                         .enumerate()
-                        .map(|(i, n)| {
+                        .map(|(i, wl)| {
                             let w = format!("tema:{i}");
-                            Item { look: Look::Row, glyph: "\u{E91B}", text: tr(n).to_string(), key: "", on: cur == w, ev: Some(Ev::Wallpaper(w)) }
+                            Item { look: Look::Row, glyph: "\u{E91B}", text: tr(wl.name).to_string(), key: "", on: cur == w, ev: Some(Ev::Wallpaper(w)) }
                         })
                         .collect();
                     v.push(sep());
@@ -2348,7 +2367,7 @@ impl App {
                     self.open_ask("Hapus semua riwayat? Tindakan ini tidak bisa dibatalkan.".into(), "Hapus", Some(Ev::ClearHistory), true)
                 }
                 Modal::ConfirmClearData => self.open_ask(
-                    "Hapus semua cookie, cache, data situs, dan password tersimpan? Kamu akan keluar dari semua akun di Madify.".into(),
+                    "Hapus semua cookie, cache, data situs, dan password tersimpan? Kamu akan keluar dari semua akun di Özil.".into(),
                     "Hapus",
                     Some(Ev::ClearData),
                     true,
@@ -2822,7 +2841,7 @@ impl App {
                                 c.round(&rect(r.left + s(12), r.top + s(11), s(44), s(44)), s(14), 0xf01a1522);
                                 c.logo(r.left + s(19), r.top + s(18), s(30));
                             }
-                            let who = self.account.as_ref().map_or("Madify", |a| &a.name);
+                            let who = self.account.as_ref().map_or("Özil", |a| &a.name);
                             c.text(who, &rect(r.left + s(68), r.top + s(10), s(200), s(26)), &self.fonts.title, 0xffffff, LEFT);
                             c.text(&it.text, &RECT { left: r.left + s(68), top: r.top + s(35), right: r.right - s(8), bottom: r.top + s(55) }, &self.fonts.small, 0xffffff, LEFT);
                             continue;
@@ -2964,5 +2983,34 @@ impl App {
             }
         }
         buf.copy_to(dc, 0, 0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn batas_memori_terdaftar() {
+        // The two new upper bounds are present, and every value has a label.
+        assert_eq!(LIMITS, [0, 500, 800, 1500, 2048, 2560]);
+        assert_eq!(LIMIT_LABELS.len(), LIMITS.len());
+    }
+
+    #[test]
+    fn batas_memori_ke_bita() {
+        for (mb, bita) in [(2048u64, 2_147_483_648u64), (2560u64, 2_684_354_560u64)] {
+            assert_eq!(mb.checked_mul(1_048_576), Some(bita));
+            assert!(bita > i32::MAX as u64); // a byte count this size needs a 64-bit type
+        }
+        assert_eq!(LIMITS.iter().max(), Some(&2560));
+    }
+
+    #[test]
+    fn indeks_batas_dipetakan() {
+        for (i, v) in LIMITS.iter().enumerate() {
+            assert_eq!(LIMITS[i.min(LIMITS.len() - 1)], *v);
+        }
+        assert_eq!(LIMITS[255usize.min(LIMITS.len() - 1)], 2560); // a stray index clamps, never wraps
     }
 }

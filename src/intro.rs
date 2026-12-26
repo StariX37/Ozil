@@ -134,7 +134,7 @@ impl App {
             ),
             _ => {
                 let ready = google::config(&self.dir).is_some();
-                let sub = if ready { tr("Nama dan foto profilmu tampil di Madify") } else { tr("Versi ini belum mendukung login Google. Semua fitur lain tetap jalan tanpa akun.") };
+                let sub = if ready { tr("Nama dan foto profilmu tampil di Özil") } else { tr("Versi ini belum mendukung login Google. Semua fitur lain tetap jalan tanpa akun.") };
                 (tr("Belum masuk").to_string(), sub.to_string(), if ready { "Masuk dengan Google" } else { "" }, Hit::Login, ready)
             }
         };
@@ -259,7 +259,7 @@ impl App {
                 c.text(text, &rect(0, y, w, height), f, lerp(0x1a1020, 0xffffff, p), CENTER);
             }
         };
-        line(tr("Selamat datang di Madify"), 0.85, cy + s(96), s(60), &self.fonts.hello);
+        line(tr("Selamat datang di Özil"), 0.85, cy + s(96), s(60), &self.fonts.hello);
         line(tr("Ringan, hangat, dan sepenuhnya milikmu"), 1.15, cy + s(158), s(30), &self.fonts.title);
         let p = ease((t - 1.5) / 0.6);
         if p > 0.0 {
@@ -289,7 +289,7 @@ impl App {
         let (title, sub) = match step {
             1 => (tr("Pilih suasanamu"), tr("Wallpaper di belakang langsung ikut berubah")),
             2 => (tr("Atur sesukamu"), tr("Semua ini bisa diubah lagi di Pengaturan")),
-            _ => (tr("Siapa yang memakai Madify?"), tr("Masuk kalau mau disapa dengan namamu. Boleh dilewati.")),
+            _ => (tr("Siapa yang memakai Özil?"), tr("Masuk kalau mau disapa dengan namamu. Boleh dilewati.")),
         };
         c.logo(x + s(24), y + s(22), s(42));
         c.text(title, &rect(x + s(80), y + s(16), cw - s(100), s(34)), &self.fonts.head, k.text, LEFT);
@@ -303,7 +303,7 @@ impl App {
                 let tw = (iw - s(24)) / 3;
                 let th = (tw * 9 / 16).min((ch - s(88 + 78 * 2 + 62 + 52)) / 2).max(s(20));
                 self.make_thumbs(buf.dc, tw, th);
-                for i in 0..scene::NAMES.len() as i32 {
+                for i in 0..wall::WALLS.len() as i32 {
                     let r = rect(l + (i % 3) * (tw + s(12)), yy + (i / 3) * (th + s(26)), tw, th);
                     self.wall_tile(c, buf, r, i as usize, k.page);
                 }
@@ -316,10 +316,10 @@ impl App {
                 let names: Vec<&str> = ENGINES.iter().map(|e| e.0).collect();
                 self.pick_row(c, rect(l, yy, iw, rh), "Mesin pencari", "Dipakai saat ketikan bukan alamat", &names, self.set.engine, ENGINE);
                 yy += rh + s(10);
-                self.limit_row(c, rect(l, yy, iw, rh));
+                yy += self.limit_row(c, rect(l, yy, iw, rh), rh);
                 for (t, u, i) in [
                     ("Blokir iklan dan pelacak", "Iklan, pelacak, dan jejak", 0),
-                    ("Pulihkan tab saat Madify dibuka", "Halaman baru dimuat ketika tabnya diklik", 2),
+                    ("Pulihkan tab saat Özil dibuka", "Halaman baru dimuat ketika tabnya diklik", 2),
                     ("Bar bookmark", "Deretan bookmark di bawah kotak alamat", 1),
                 ] {
                     yy += rh + s(10);

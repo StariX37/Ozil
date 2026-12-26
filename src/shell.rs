@@ -3,14 +3,14 @@ use crate::store::{entries, Bookmark, Entry, Visit, HISTORY_MAX};
 use std::path::{Path, PathBuf};
 use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_INPROC_SERVER};
-use windows::Win32::System::Registry::{RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ};
+use windows::Win32::System::Registry::{RegGetValueW, RegSetKeyValueW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_SZ, RRF_RT_REG_SZ};
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
-const PROG: &str = "MadifyHTML";
-const CLIENT: &str = "Software\\Clients\\StartMenuInternet\\Madify";
+const PROG: &str = "OzilHTML";
+const CLIENT: &str = "Software\\Clients\\StartMenuInternet\\Ozil";
 
-/// Madify is already the default browser for https addresses.
+/// Özil is already the default browser for https addresses.
 pub fn is_default() -> bool {
     unsafe {
         let Ok(r) = CoCreateInstance::<_, IApplicationAssociationRegistration>(&ApplicationAssociationRegistration, None, CLSCTX_INPROC_SERVER) else {
@@ -23,29 +23,56 @@ pub fn is_default() -> bool {
     }
 }
 
-/// Register Madify as a browser, only for this user. The uninstaller removes the same keys.
+fn read_value(root: HKEY, key: &str) -> Option<String> {
+    let (key, def) = (HSTRING::from(key), HSTRING::from(""));
+    let (mut b, mut n) = ([0u16; 2048], 4096u32);
+    let r = unsafe { RegGetValueW(root, &key, &def, RRF_RT_REG_SZ, None, Some(b.as_mut_ptr() as _), Some(&mut n)) };
+    r.is_ok().then(|| String::from_utf16_lossy(&b[..(n as usize / 2).saturating_sub(1).min(b.len())]))
+}
+
+/// The legacy madify:// protocol is only claimed when no other program (such as upstream Madify) registered it.
+fn legacy_free(open: &str) -> bool {
+    let key = "Software\\Classes\\madify\\shell\\open\\command";
+    match read_value(HKEY_CURRENT_USER, key) {
+        Some(v) => v == open,
+        None => read_value(HKEY_LOCAL_MACHINE, key).is_none(),
+    }
+}
+
+/// Özil is registered as a browser, only for this user. setup/src/work.rs removes the same keys, and Madify keeps
+/// its own registration untouched beside it.
 fn register(exe: &Path) -> windows::core::Result<()> {
-    let exe = exe.display();
-    let (icon, open) = (format!("\"{exe}\",0"), format!("\"{exe}\" \"%1\""));
+    let exe_s = exe.display().to_string();
+    let (icon, open) = (format!("\"{exe_s}\",0"), format!("\"{exe_s}\" \"%1\""));
     let prog = format!("Software\\Classes\\{PROG}");
     let caps = format!("{CLIENT}\\Capabilities");
     let mut all: Vec<(String, &str, String)> = vec![
-        (prog.clone(), "", "Madify Document".into()),
+        (prog.clone(), "", "Özil Document".into()),
         (format!("{prog}\\DefaultIcon"), "", icon.clone()),
-        (format!("{prog}\\shell\\open\\command"), "", open),
-        (format!("{prog}\\Application"), "ApplicationName", "Madify".into()),
+        (format!("{prog}\\shell\\open\\command"), "", open.clone()),
+        (format!("{prog}\\Application"), "ApplicationName", "Özil".into()),
         (format!("{prog}\\Application"), "ApplicationIcon", icon.clone()),
-        (CLIENT.into(), "", "Madify".into()),
+        (CLIENT.into(), "", "Özil".into()),
         (format!("{CLIENT}\\DefaultIcon"), "", icon.clone()),
-        (format!("{CLIENT}\\shell\\open\\command"), "", format!("\"{exe}\"")),
-        (caps.clone(), "ApplicationName", "Madify".into()),
+        (format!("{CLIENT}\\shell\\open\\command"), "", format!("\"{exe_s}\"")),
+        (caps.clone(), "ApplicationName", "Özil".into()),
         (caps.clone(), "ApplicationDescription", "Lightweight web browser written in Rust".into()),
-        (caps.clone(), "ApplicationIcon", icon),
-        (format!("{caps}\\StartMenu"), "StartMenuInternet", "Madify".into()),
-        ("Software\\RegisteredApplications".into(), "Madify", caps.clone()),
+        (caps.clone(), "ApplicationIcon", icon.clone()),
+        (format!("{caps}\\StartMenu"), "StartMenuInternet", "Ozil".into()),
+        ("Software\\RegisteredApplications".into(), "Ozil", caps.clone()),
     ];
     all.extend(["http", "https"].map(|p| (format!("{caps}\\URLAssociations"), p, PROG.into())));
     all.extend([".htm", ".html", ".xhtml"].map(|p| (format!("{caps}\\FileAssociations"), p, PROG.into())));
+    for (scheme, allowed) in [("ozil", true), ("madify", legacy_free(&open))] {
+        if !allowed {
+            continue;
+        }
+        let key = format!("Software\\Classes\\{scheme}");
+        all.push((key.clone(), "", "URL:Özil Protocol".into()));
+        all.push((key.clone(), "URL Protocol", String::new()));
+        all.push((format!("{key}\\DefaultIcon"), "", icon.clone()));
+        all.push((format!("{key}\\shell\\open\\command"), "", open.clone()));
+    }
     for (key, name, value) in all {
         let v: Vec<u16> = value.encode_utf16().chain([0]).collect();
         unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, &HSTRING::from(key), &HSTRING::from(name), REG_SZ.0, Some(v.as_ptr() as _), v.len() as u32 * 2) }.ok()?;
@@ -57,7 +84,7 @@ fn register(exe: &Path) -> windows::core::Result<()> {
 /// Windows only lets the user choose, so its settings page is opened.
 pub fn ask_default() -> windows::core::Result<()> {
     register(&std::env::current_exe()?)?;
-    unsafe { ShellExecuteW(None, w!("open"), w!("ms-settings:defaultapps?registeredAppUser=Madify"), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
+    unsafe { ShellExecuteW(None, w!("open"), w!("ms-settings:defaultapps?registeredAppUser=Ozil"), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
     Ok(())
 }
 
